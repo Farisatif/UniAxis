@@ -1,3 +1,4 @@
+import { NavbarLogout } from "../components/NavbarLogout";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ar" dir="rtl">
-      <body>{children}</body>
+      <body><NavbarLogout />{children}</body>
     </html>
   );
 }
