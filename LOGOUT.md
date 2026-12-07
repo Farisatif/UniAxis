@@ -1,11 +1,12 @@
 # توثيق وتنفيذ خدمة تسجيل الخروج (Logout) — نظام UniAxis
 
 ## 1. نظرة عامة وهيكل الملفات (TypeScript)
-تم تنفيذ خدمة تسجيل الخروج من جهة الخادم بلغة TypeScript لإنهاء الجلسة الحالية فعلياً وإبطال رمز المصادقة الخاص بها فوراً دون التأثير على جلسات المستخدم في الأجهزة الأخرى، مع تسجيل الحدث في سجل الأنشطة دون حفظ أي أسرار أو رموز:
+تم تنفيذ خدمة تسجيل الخروج من جهة الخادم بلغة TypeScript لإنهاء الجلسة الحالية فعلياً وإبطال رمز المصادقة الخاص بها فوراً دون التأثير على جلسات المستخدم في الأجهزة الأخرى، مع تسجيل الحدث في سجل الأنشطة دون حفظ أي أسرار أو رموز، وتغطية نقطة النهاية باختبارات آلية عبر Vitest:
 
 - `src/lib/auth/sessionStore.ts` — مخزن الجلسات النشطة (`activeSessions`)، التحقق من توقيع الرمز (`verifyAuthToken`) وربط الجلسة والمستخدم (`revokeCurrentSession`)، وقائمة إبطال الرموز (`revokedTokens`).
 - `src/lib/audit/activityLogger.ts` — وحدة تسجيل أحداث الخروج (`AUTH_LOGOUT`) وحساب مدة الجلسة (`durationMs`) دون تسجيل أي أسرار.
 - `src/app/api/auth/logout/route.ts` — نقطة نهاية تسجيل الخروج (`POST /api/auth/logout` و `GET /api/auth/logout`) عبر ترويسة `Authorization: Bearer <token>`.
+- `src/app/api/auth/logout/route.test.ts` — اختبارات نقطة النهاية (`POST /api/auth/logout`) باستخدام `vitest` للتحقق من جميع سيناريوهات §3.4 ومعايير القبول الخمسة.
 
 ---
 
@@ -449,6 +450,126 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 }
 ```
 
+### د. اختبارات نقطة النهاية (`src/app/api/auth/logout/route.test.ts`)
+```ts
+import { NextRequest } from "next/server";
+import { describe, expect, it } from "vitest";
+import { GET, POST } from "./route";
+import { createSession, signAuthToken } from "../../../../lib/auth/sessionStore";
+import { getActivityLogs } from "../../../../lib/audit/activityLogger";
+
+const ENDPOINT_URL = "http://localhost:3000/api/auth/logout";
+
+function buildRequest(method: "POST" | "GET", token?: string, body?: Record<string, unknown>): NextRequest {
+  const headers = new Headers();
+  if (token) {
+    headers.set("authorization", `Bearer ${token}`);
+  }
+  if (body !== undefined) {
+    headers.set("content-type", "application/json");
+  }
+  return new NextRequest(ENDPOINT_URL, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+}
+
+describe("POST /api/auth/logout", () => {
+  it("1. ينهي الجلسة الحالية ويبطل رمز المصادقة فوراً في أي طلب لاحق (§3.4 + معيار القبول 1 و2 و4)", async () => {
+    const { token } = createSession({
+      sessionId: "sess_vitest_active_a",
+      userId: "usr_vitest_101",
+      loginEventId: "evt_login_101",
+    });
+
+    const beforeRes = await GET(buildRequest("GET", token));
+    expect(beforeRes.status).toBe(200);
+
+    const logsBefore = getActivityLogs().length;
+    const logoutRes = await POST(buildRequest("POST", token));
+    const logoutJson = await logoutRes.json();
+
+    expect(logoutRes.status).toBe(200);
+    expect(logoutJson.success).toBe(true);
+
+    const afterRes = await GET(buildRequest("GET", token));
+    expect(afterRes.status).toBe(401);
+
+    const logsAfter = getActivityLogs();
+    expect(logsAfter.length).toBe(logsBefore + 1);
+    const lastLog = logsAfter[logsAfter.length - 1];
+    expect(lastLog.eventType).toBe("AUTH_LOGOUT");
+    expect(lastLog.sessionId).toBe("sess_vitest_active_a");
+    expect(lastLog.userId).toBe("usr_vitest_101");
+    expect(JSON.stringify(lastLog)).not.toContain(token);
+  });
+
+  it("2. يعالج الجلسة منتهية الصلاحية أصلاً بإضافة بصمة الرمز لقائمة الإبطال وإرجاع 200 OK (§3.4 #2)", async () => {
+    const { token: expiredToken } = signAuthToken({
+      userId: "usr_vitest_102",
+      sessionId: "sess_vitest_expired",
+      ttlMs: -10_000,
+    });
+
+    const res = await POST(buildRequest("POST", expiredToken));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.success).toBe(true);
+  });
+
+  it("3. يحافظ على استقلالية جلسات الأجهزة الأخرى عند تسجيل الخروج من الجهاز الحالي (§3.4 #4 + معيار القبول 3)", async () => {
+    const deviceA = createSession({
+      sessionId: "sess_vitest_dev_a",
+      userId: "usr_vitest_103",
+    });
+    const deviceB = createSession({
+      sessionId: "sess_vitest_dev_b",
+      userId: "usr_vitest_103",
+    });
+
+    const logoutARes = await POST(buildRequest("POST", deviceA.token));
+    expect(logoutARes.status).toBe(200);
+
+    const checkARes = await GET(buildRequest("GET", deviceA.token));
+    expect(checkARes.status).toBe(401);
+
+    const checkBRes = await GET(buildRequest("GET", deviceB.token));
+    const checkBJson = await checkBRes.json();
+    expect(checkBRes.status).toBe(200);
+    expect(checkBJson.authenticated).toBe(true);
+    expect(checkBJson.sessionId).toBe("sess_vitest_dev_b");
+  });
+
+  it("4. يرفض الطلب غير المصادق عليه أو غير المطابق للجلسة بـ 401 ويحقق التكافؤ عند التكرار (§3.4 #1 و#3 + معيار القبول 5)", async () => {
+    const unauthRes = await POST(buildRequest("POST"));
+    const unauthJson = await unauthRes.json();
+    expect(unauthRes.status).toBe(401);
+    expect(unauthJson.success).toBe(false);
+
+    const sessionOne = createSession({
+      sessionId: "sess_vitest_one",
+      userId: "usr_vitest_104",
+    });
+    const mismatchRes = await POST(
+      buildRequest("POST", sessionOne.token, { sessionId: "sess_vitest_other" })
+    );
+    expect(mismatchRes.status).toBe(401);
+
+    const firstLogout = await POST(buildRequest("POST", sessionOne.token));
+    expect(firstLogout.status).toBe(200);
+    const countAfterFirst = getActivityLogs().length;
+
+    const secondLogout = await POST(buildRequest("POST", sessionOne.token));
+    const secondJson = await secondLogout.json();
+    expect(secondLogout.status).toBe(200);
+    expect(secondJson.success).toBe(true);
+    expect(getActivityLogs().length).toBe(countAfterFirst);
+  });
+});
+```
+
 ---
 
 ## 3. سلوك الخروج في الحالات الحدّية (§3.4 Edge Cases)
@@ -462,120 +583,34 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
 ---
 
-## 4. التحقق من معايير القبول الخمسة
+## 4. التحقق من معايير القبول الخمسة عبر اختبار نقطة النهاية (`route.test.ts`)
 
-1. **إنهاء الجلسة الحالية عند الخروج:** نجح — أعاد `POST /api/auth/logout` رمز `200 OK` وأنهى الجلسة.
-2. **إبطال رمز المصادقة فوراً:** نجح — عند إعادة استخدام الرمز المبطل في `GET /api/auth/logout` رُفض الطلب برمز `401 Unauthorized`.
-3. **عدم التأثير على جلسات الأجهزة الأخرى:** نجح — استمرت جلسة `sess_device_b` برمز `200 OK`.
-4. **تسجيل الحدث في سجل الأنشطة دون أسرار:** نجح — سُجّل حدث `AUTH_LOGOUT` مع حقل `durationMs` دون حفظ أي رموز `Bearer` أو مفاتيح سرية.
-5. **التكافؤ (Idempotency) ومعالجة الطلبات غير المصادق عليها:** نجح — أعاد التكرار `200 OK` ورُفض الطلب غير المصادق عليه أو غير المطابق برمز `401 Unauthorized`.
+تُختبر جميع المعايير آلياً باستدعاء معالج نقطة النهاية `POST /api/auth/logout` مباشرة في `src/app/api/auth/logout/route.test.ts`:
+
+1. **إنهاء الجلسة الحالية عند الخروج:** يتحقق الاختبار الأول من استدعاء `POST(request)` برمز جلسة نشطة وإرجاع `200 OK` مع `{ success: true }`. 
+2. **إبطال رمز المصادقة فوراً:** يتحقق الاختبار الأول من أن استدعاء `GET(request)` بعد الخروج بنفس الرمز يُرفض فوراً برمز `401 Unauthorized`. 
+3. **عدم التأثير على جلسات الأجهزة الأخرى:** يتحقق الاختبار الثالث من أن تسجيل خروج `sess_vitest_dev_a` يبطل رمزها (`401`) بينما يبقى استدعاء `GET(request)` برمز `sess_vitest_dev_b` نشطاً برمز `200 OK`. 
+4. **تسجيل الحدث في سجل الأنشطة دون أسرار:** يتحقق الاختبار الأول من إضافة سجل `AUTH_LOGOUT` في `getActivityLogs()` مع `sessionId` و`userId` وخلوّ السجل تماماً من الرمز الخام أو أي مفاتيح سرية. 
+5. **التكافؤ (Idempotency) ومعالجة الطلبات غير المصادق عليها والمنتهية:** يتحقق الاختبار الثاني من إرجاع `200 OK` للجلسة منتهية الصلاحية، ويتحقق الاختبار الرابع من رفض الطلبات بلا مصادقة أو غير المطابقة للجلسة برمز `401 Unauthorized`، وإرجاع `200 OK` عند تكرار `POST` دون تكرار سجل الأنشطة.
 
 ---
 
-## 5. مخرجات الاختبار الفعلية على الخادم (Live Server Execution & Logs)
+## 5. المخرج الفعلي لتشغيل الاختبار عبر Vitest (`npx vitest run`)
 
-### أ. أوامر الطلبات ونصوص الاستجابة الفعلية (200 / 401)
-
-#### 1. طلب خروج دون مصادقة (مجهول المصدر — §3.4 #1)
 ```bash
-curl -i -X POST http://localhost:3000/api/auth/logout
-```
-```http
-HTTP/1.1 401 Unauthorized
-Content-Type: application/json
-
-{"success":false,"message":"غير مصرح بالوصول"}
+npx vitest run src/app/api/auth/logout/route.test.ts
 ```
 
-#### 2. رفض رمز غير مطابق لمعرّف الجلسة (Token-Session Binding)
-```bash
-curl -i -X POST http://localhost:3000/api/auth/logout -H "Authorization: Bearer <TOKEN_DEVICE_A>" -H "Content-Type: application/json" -d '{"sessionId":"sess_device_b"}'
-```
-```http
-HTTP/1.1 401 Unauthorized
-Content-Type: application/json
+```text
+RUN  v2.1.9 C:/Users/hp/UniAxis
 
-{"success":false,"message":"غير مصرح بالوصول"}
-```
+ ✓ src/app/api/auth/logout/route.test.ts (4 tests) 43ms
 
-#### 3. التحقق من نشاط جلسة الجهاز A قبل الخروج
-```bash
-curl -i -X GET http://localhost:3000/api/auth/logout -H "Authorization: Bearer <TOKEN_DEVICE_A>"
-```
-```http
-HTTP/1.1 200 OK
-Content-Type: application/json
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  00:41:43
+   Duration  1.80s (transform 258ms, setup 0ms, collect 470ms, tests 43ms, environment 1ms, prepare 672ms)
 
-{"authenticated":true,"userId":"usr_101","sessionId":"sess_device_a"}
-```
 
-#### 4. تنفيذ تسجيل الخروج للجلسة الحالية وإبطال الرمز
-```bash
-curl -i -X POST http://localhost:3000/api/auth/logout -H "Authorization: Bearer <TOKEN_DEVICE_A>"
-```
-```http
-HTTP/1.1 200 OK
-Content-Type: application/json
-
-{"success":true,"message":"تم تسجيل الخروج بنجاح"}
-```
-
-#### 5. رفض إعادة استخدام الرمز المبطل فوراً بعد الخروج
-```bash
-curl -i -X GET http://localhost:3000/api/auth/logout -H "Authorization: Bearer <TOKEN_DEVICE_A>"
-```
-```http
-HTTP/1.1 401 Unauthorized
-Content-Type: application/json
-
-{"success":false,"message":"غير مصرح بالوصول"}
-```
-
-#### 6. تكرار طلب الخروج مرتين متتاليتين (Idempotency — §3.4 #3)
-```bash
-curl -i -X POST http://localhost:3000/api/auth/logout -H "Authorization: Bearer <TOKEN_DEVICE_A>"
-```
-```http
-HTTP/1.1 200 OK
-Content-Type: application/json
-
-{"success":true,"message":"تم تسجيل الخروج بنجاح"}
-```
-
-#### 7. جلسة منتهية الصلاحية أصلاً (§3.4 #2)
-```bash
-curl -i -X POST http://localhost:3000/api/auth/logout -H "Authorization: Bearer <EXPIRED_TOKEN>"
-```
-```http
-HTTP/1.1 200 OK
-Content-Type: application/json
-
-{"success":true,"message":"تم تسجيل الخروج بنجاح"}
-```
-
-#### 8. استقلالية جلسات الأجهزة الأخرى وبقاء الجهاز B نشطاً (§3.4 #4)
-```bash
-curl -i -X GET http://localhost:3000/api/auth/logout -H "Authorization: Bearer <TOKEN_DEVICE_B>"
-```
-```http
-HTTP/1.1 200 OK
-Content-Type: application/json
-
-{"authenticated":true,"userId":"usr_101","sessionId":"sess_device_b"}
-```
-
-### ب. مقتطف سجل الأحداث الفعلي (`getActivityLogs()`)
-```json
-[
-  {
-    "eventId": "evt_bec874d6-b014-4c63-b2f4-7fbbc3fce2ee",
-    "eventType": "AUTH_LOGOUT",
-    "userId": "usr_101",
-    "sessionId": "sess_device_a",
-    "loginEventId": null,
-    "timestamp": "2026-12-07T21:09:02.181Z",
-    "durationMs": null,
-    "status": "SUCCESS"
-  }
-]
+The CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.
 ```
