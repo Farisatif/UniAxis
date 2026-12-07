@@ -232,7 +232,6 @@ export async function clearAllUserData(): Promise<void> {
 export async function runLocalDbTests(): Promise<void> {
   console.group('UniAxisLocalDB v2 Verification Suite (§3.1 - §3.4)');
 
-  // تهيئة بيئة نظيفة لبدء الاختبار من v1
   await new Promise<void>((resolve) => {
     const req = indexedDB.deleteDatabase(DB_NAME);
     req.onsuccess = () => resolve();
