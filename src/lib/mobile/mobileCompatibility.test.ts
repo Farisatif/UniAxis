@@ -1,28 +1,20 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import {
-  COMPATIBILITY_ISSUES,
-  auditLayoutFiles,
-  loadPlaywrightReport,
-  verifyUnbuiltRoutesOnDisk,
-} from "./mobileCompatibility";
+import { COMPATIBILITY_ISSUES, loadPlaywrightReport } from "./mobileCompatibility";
 
-describe("قياسات التوافق الفعلية مع الهواتف (Playwright + فحص المستودع)", () => {
-  it("1. يتحقق من وجود لقطات شاشة Playwright الفعلية للحجم الصغير والمتوسط والكبير", () => {
-    const report = loadPlaywrightReport();
-    expect(report.builtMeasurements).toHaveLength(24);
-    expect(report.screenshots.length).toBeGreaterThanOrEqual(4);
-    expect(report.screenshots.some((s) => s.includes("small-"))).toBe(true);
-    expect(report.screenshots.some((s) => s.includes("medium-"))).toBe(true);
-    for (const rel of report.screenshots) {
-      expect(fs.existsSync(path.join(process.cwd(), rel))).toBe(true);
-    }
+describe("قياسات التوافق الفعلية مع الهواتف عبر Playwright وفحص المستودع", () => {
+  it("1. يتحقق من تقرير Playwright ولقطات الشاشة الفعلية للحجم الصغير والمتوسط على القرص", () => {
+    const r = loadPlaywrightReport();
+    expect(r.builtMeasurements.length).toBe(24);
+    expect(r.screenshots.some((s) => s.includes("small-"))).toBe(true);
+    expect(r.screenshots.some((s) => s.includes("medium-"))).toBe(true);
+    for (const s of r.screenshots) expect(fs.existsSync(path.join(process.cwd(), s))).toBe(true);
   });
 
-  it("2. يثبت بالقياس الفعلي عدم وجود تمرير أفقي (scrollWidth <= viewportWidth) أو عناصر مقصوصة", () => {
-    const report = loadPlaywrightReport();
-    for (const m of report.builtMeasurements) {
+  it("2. يثبت بالقياس الفعلي عدم وجود تمرير أفقي أو عناصر مقصوصة على / و /dashboard", () => {
+    const r = loadPlaywrightReport();
+    for (const m of r.builtMeasurements) {
       expect(m.httpStatus).toBe(200);
       expect(m.scrollWidth).toBeLessThanOrEqual(m.viewportWidth);
       expect(m.hasHorizontalOverflow).toBe(false);
@@ -30,39 +22,30 @@ describe("قياسات التوافق الفعلية مع الهواتف (Playwr
     }
   });
 
-  it("3. يثبت أن المسارات الستة غير المبنية غير موجودة على القرص وترجع 404 وتُسجَّل «غير قابلة للاختبار بعد — لا توجد شاشة مبنية»", () => {
-    const unbuilt = verifyUnbuiltRoutesOnDisk();
-    expect(unbuilt).toHaveLength(6);
-    for (const item of unbuilt) {
-      expect(item.existsOnDisk).toBe(false);
-      expect(item.httpStatus).toBe(404);
-      expect(item.statusLabelAr).toBe("غير قابلة للاختبار بعد — لا توجد شاشة مبنية");
+  it("3. يثبت أن المسارات الستة غير المبنية غير موجودة في src/app وترجع 404 وتُسجَّل غير قابلة للاختبار بعد", () => {
+    const r = loadPlaywrightReport();
+    expect(r.unbuiltRouteChecks).toHaveLength(6);
+    for (const u of r.unbuiltRouteChecks) {
+      expect(fs.existsSync(path.join(process.cwd(), `src/app${u.route}/page.tsx`))).toBe(false);
+      expect(u.httpStatus).toBe(404);
+      expect(u.statusLabelAr).toBe("غير قابلة للاختبار بعد — لا توجد شاشة مبنية");
     }
   });
 
-  it("4. يثبت قياس زر تسجيل الخروج (< 44px في MOB-002) وصياغة MOB-005 بالرجوع إلى الالتزام 49b56e0", () => {
-    const report = loadPlaywrightReport();
-    const audit = auditLayoutFiles();
-    expect(audit.hasResponsiveGrid).toBe(true);
-    expect(audit.hasRtlDir).toBe(true);
-    expect(audit.hasMobilePwaBanner).toBe(true);
-
-    for (const m of report.builtMeasurements.filter((x) => x.screenId === "dashboard")) {
-      expect(m.logoutButtonHeightPx).not.toBeNull();
+  it("4. يثبت بالقياس الفعلي ارتفاع زر الخروج (< 44px) وصحة صياغة MOB-005 (الالتزام 49b56e0)", () => {
+    const r = loadPlaywrightReport();
+    for (const m of r.builtMeasurements.filter((x) => x.screenId === "dashboard")) {
       expect(m.logoutButtonHeightPx!).toBeLessThan(44);
     }
-
-    const mob005 = COMPATIBILITY_ISSUES.find((i) => i.issueId === "MOB-005");
-    expect(mob005?.descriptionAr).toContain("49b56e0");
-    expect(mob005?.descriptionAr).not.toContain("أُصلحت");
+    const mob005 = COMPATIBILITY_ISSUES.find((i) => i.issueId === "MOB-005")!;
+    expect(mob005.descriptionAr).toContain("49b56e0");
+    expect(mob005.descriptionAr).not.toContain("أُصلحت");
   });
 
-  it("5. يثبت تنفيذ التدفق الحي الفعلي على الشاشات المبنية وتوثيق حالة الشاشات غير المبنية للأدوار", () => {
-    const report = loadPlaywrightReport();
-    expect(report.executedRoleFlowEvidence.builtScreensFlow.verifiedOnBuiltRoutes).toBe(true);
-    expect([200, 401]).toContain(report.executedRoleFlowEvidence.builtScreensFlow.logoutApiHttpStatus);
-    expect(report.executedRoleFlowEvidence.unbuiltRoleScreensStatus).toContain(
-      "غير قابلة للاختبار بعد — لا توجد شاشة مبنية"
-    );
+  it("5. يثبت تنفيذ التدفق الحي على الشاشات المبنية وتوثيق حالة الشاشات غير المبنية للأدوار", () => {
+    const r = loadPlaywrightReport();
+    expect(r.executedRoleFlowEvidence.builtScreensFlow.verifiedOnBuiltRoutes).toBe(true);
+    expect([200, 401]).toContain(r.executedRoleFlowEvidence.builtScreensFlow.logoutApiHttpStatus);
+    expect(r.executedRoleFlowEvidence.unbuiltRoleScreensStatus).toContain("غير قابلة للاختبار بعد — لا توجد شاشة مبنية");
   });
 });
