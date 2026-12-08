@@ -34,7 +34,8 @@
                     "test":  "vitest run",
                     "test:watch":  "vitest",
                     "test:mobile":  "node scripts/mobile-playwright-audit.mjs",
-                    "test:tablet":  "node scripts/tablet-playwright-audit.mjs"
+                    "test:tablet":  "node scripts/tablet-playwright-audit.mjs",
+                    "test:desktop":  "node scripts/desktop-playwright-audit.mjs"
                 },
     "version":  "0.1.0"
 }
