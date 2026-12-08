@@ -1,1 +1,39 @@
-{"dependencies":{"@supabase/ssr":"^0.5.0","@supabase/supabase-js":"^2.45.0","next":"^15.0.0","react":"^19.0.0","react-dom":"^19.0.0"},"description":"مشروع الخادم (Backend) لنظام UniAxis — تطبيق Next.js مع Supabase. التأسيس الأول للمشروع (مهمة «إنشاء المشروع الخلفي»).","devDependencies":{"@eslint/eslintrc":"^3.0.0","@types/node":"^22.0.0","@types/react":"^19.0.0","@types/react-dom":"^19.0.0","eslint":"^9.0.0","eslint-config-next":"^15.0.0","prettier":"^3.0.0","typescript":"^5.0.0","vitest":"^2.0.0"},"engines":{"node":">=18.18.0"},"name":"uniaxis-backend","private":true,"scripts":{"build":"next build","dev":"next dev","format":"prettier --write .","format:check":"prettier --check .","lint":"next lint","start":"next start","test":"vitest run","test:watch":"vitest"},"version":"0.1.0"}
+{
+    "dependencies":  {
+                         "@supabase/ssr":  "^0.5.0",
+                         "@supabase/supabase-js":  "^2.45.0",
+                         "next":  "^15.0.0",
+                         "react":  "^19.0.0",
+                         "react-dom":  "^19.0.0"
+                     },
+    "description":  "ظ…ط´ط±ظˆط¹ ط§ظ„ط®ط§ط¯ظ… (Backend) ظ„ظ†ط¸ط§ظ… UniAxis â€” طھط·ط¨ظٹظ‚ Next.js ظ…ط¹ Supabase. ط§ظ„طھط£ط³ظٹط³ ط§ظ„ط£ظˆظ„ ظ„ظ„ظ…ط´ط±ظˆط¹ (ظ…ظ‡ظ…ط© آ«ط¥ظ†ط´ط§ط، ط§ظ„ظ…ط´ط±ظˆط¹ ط§ظ„ط®ظ„ظپظٹآ»).",
+    "devDependencies":  {
+                            "@eslint/eslintrc":  "^3.0.0",
+                            "@types/node":  "^22.0.0",
+                            "@types/react":  "^19.0.0",
+                            "@types/react-dom":  "^19.0.0",
+                            "eslint":  "^9.0.0",
+                            "eslint-config-next":  "^15.0.0",
+                            "playwright-core":  "^1.65.2",
+                            "prettier":  "^3.0.0",
+                            "typescript":  "^5.0.0",
+                            "vitest":  "^2.0.0"
+                        },
+    "engines":  {
+                    "node":  "\u003e=18.18.0"
+                },
+    "name":  "uniaxis-backend",
+    "private":  true,
+    "scripts":  {
+                    "build":  "next build",
+                    "dev":  "next dev",
+                    "format":  "prettier --write .",
+                    "format:check":  "prettier --check .",
+                    "lint":  "next lint",
+                    "start":  "next start",
+                    "test":  "vitest run",
+                    "test:watch":  "vitest",
+                    "test:mobile":  "node scripts/mobile-playwright-audit.mjs"
+                },
+    "version":  "0.1.0"
+}
