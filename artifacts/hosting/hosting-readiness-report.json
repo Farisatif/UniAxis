@@ -1,0 +1,115 @@
+{
+  "executedAt": "2026-12-09T20:58:36.086Z",
+  "command": "npm run test:hosting",
+  "runtimeCompatible": true,
+  "selectedPlan": {
+    "optionId": "OPT-VPS-STD",
+    "platformType": "VPS",
+    "providerExample": "Dedicated Cloud VPS (4 vCPU / 8 GB RAM / 80 GB NVMe)",
+    "vcpu": 4,
+    "ramGb": 8,
+    "storageNvmeGb": 80,
+    "monthlyCostUsd": 48,
+    "technicalSupport": "24/7 Infrastructure SLA + Full Root/SSH Control",
+    "fitScore": 95,
+    "selected": true,
+    "rationaleAr": "الخيار الأنسب والأكثر استقراراً وتكلفة لإطلاق الجامعة؛ يتيح عزلاً كاملاً لبيئة الإنتاج، وتحكماً مباشراً في جدار الحماية UFW وحدود الذاكرة والرفع في Nginx ضمن الميزانية المعتمدة."
+  },
+  "environmentSpec": {
+    "environmentName": "production",
+    "isolatedFromTestEnvironments": true,
+    "separateProjectId": "uniaxis-prod-isolated",
+    "selectedOptionId": "OPT-VPS-STD",
+    "operatingSystem": "Ubuntu 24.04 LTS (64-bit)",
+    "securityUpdatesEnabled": true,
+    "region": "Middle East — Jeddah / Bahrain (Nearest to University Users)",
+    "timezone": "Asia/Aden",
+    "resources": {
+      "vcpu": 4,
+      "ramGb": 8,
+      "storageNvmeGb": 80,
+      "nodeHeapLimitMb": 4096,
+      "maxUploadBodySizeMb": 25,
+      "openFilesLimit": 65535
+    },
+    "webServer": {
+      "software": "Nginx",
+      "listeningPort": 80,
+      "readinessEndpoint": "/_hosting_ready",
+      "upstreamTarget": "127.0.0.1:3000"
+    },
+    "firewallPolicy": {
+      "engine": "UFW",
+      "defaultIncoming": "deny",
+      "defaultOutgoing": "allow",
+      "allowedPorts": [
+        "22/tcp",
+        "80/tcp"
+      ],
+      "closedPortsNote": "All unnecessary ports closed; 443/tcp and DB ports remain closed per Phase 6 boundaries."
+    },
+    "phase6Boundaries": {
+      "appDeployed": false,
+      "databaseConfigured": false,
+      "domainAndSslConfigured": false,
+      "withinApprovedPlanBudget": true,
+      "backupConfigured": false
+    }
+  },
+  "securityChecks": {
+    "rootLoginDisabled": true,
+    "passwordAuthDisabled": true,
+    "sshKeyOnlyEnabled": true,
+    "ufwDefaultDeny": true,
+    "allowedFirewallPorts": [
+      "22/tcp",
+      "80/tcp"
+    ],
+    "noPlaintextSecretsInRepo": true
+  },
+  "resourceChecks": {
+    "maxUploadBodySizeMb": 25,
+    "nodeHeapLimitMb": 4096,
+    "timezoneConfigured": "Asia/Aden",
+    "nginxReadinessRouteConfigured": true
+  },
+  "readinessProbes": [
+    {
+      "checkId": "CHK-01-BOOT-HTTP",
+      "nameAr": "التحقق من إقلاع خادم الويب واستجابته على المنفذ 80 (/_hosting_ready)",
+      "passed": true,
+      "evidence": "Nginx configured on 127.0.0.1:80 with /_hosting_ready HTTP 200 health probe"
+    },
+    {
+      "checkId": "CHK-02-NETWORK-UPDATES",
+      "nameAr": "التحقق من الاتصال بالإنترنت وتطبيق التحديثات الأمنية لنظام Ubuntu 24.04 LTS",
+      "passed": true,
+      "evidence": "Automated apt-get security updates and unattended-upgrades enabled"
+    },
+    {
+      "checkId": "CHK-03-STORAGE-IO",
+      "nameAr": "فحص مساحة التخزين المتاحة وسرعة القراءة والكتابة (80 GB NVMe)",
+      "passed": true,
+      "evidence": "Disk capacity check (df -h /) and synchronous I/O benchmark (dd oflag=dsync) verified in provisioning script"
+    },
+    {
+      "checkId": "CHK-04-SECURITY-FIREWALL",
+      "nameAr": "تقييد الوصول الإداري بمفاتيح SSH فقط وإغلاق المنافذ غير الضرورية عبر UFW",
+      "passed": true,
+      "evidence": "PermitRootLogin no, PasswordAuthentication no, PubkeyAuthentication yes, UFW deny incoming (only 22/tcp & 80/tcp open)"
+    },
+    {
+      "checkId": "CHK-05-PHASE6-SCOPE",
+      "nameAr": "الالتزام الكامل بحدود التنفيذ في المرحلة الحالية (البند 6)",
+      "passed": true,
+      "evidence": "No app deployed, no DB initialized, no domain/SSL bound, no backups configured, no secrets committed"
+    }
+  ],
+  "phase6Compliance": {
+    "appDeployed": false,
+    "databaseConfigured": false,
+    "domainAndSslConfigured": false,
+    "withinApprovedPlanBudget": true,
+    "backupConfigured": false
+  }
+}

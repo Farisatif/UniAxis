@@ -1,41 +1,42 @@
 {
-    "dependencies":  {
-                         "@supabase/ssr":  "^0.5.0",
-                         "@supabase/supabase-js":  "^2.45.0",
-                         "next":  "^15.0.0",
-                         "react":  "^19.0.0",
-                         "react-dom":  "^19.0.0"
-                     },
-    "description":  "ط¸â€¦ط·آ´ط·آ±ط¸ث†ط·آ¹ ط·آ§ط¸â€‍ط·آ®ط·آ§ط·آ¯ط¸â€¦ (Backend) ط¸â€‍ط¸â€ ط·آ¸ط·آ§ط¸â€¦ UniAxis أ¢â‚¬â€‌ ط·ع¾ط·آ·ط·آ¨ط¸ظ¹ط¸â€ڑ Next.js ط¸â€¦ط·آ¹ Supabase. ط·آ§ط¸â€‍ط·ع¾ط·آ£ط·آ³ط¸ظ¹ط·آ³ ط·آ§ط¸â€‍ط·آ£ط¸ث†ط¸â€‍ ط¸â€‍ط¸â€‍ط¸â€¦ط·آ´ط·آ±ط¸ث†ط·آ¹ (ط¸â€¦ط¸â€،ط¸â€¦ط·آ© ط¢آ«ط·آ¥ط¸â€ ط·آ´ط·آ§ط·طŒ ط·آ§ط¸â€‍ط¸â€¦ط·آ´ط·آ±ط¸ث†ط·آ¹ ط·آ§ط¸â€‍ط·آ®ط¸â€‍ط¸ظ¾ط¸ظ¹ط¢آ»).",
-    "devDependencies":  {
-                            "@eslint/eslintrc":  "^3.0.0",
-                            "@types/node":  "^22.0.0",
-                            "@types/react":  "^19.0.0",
-                            "@types/react-dom":  "^19.0.0",
-                            "eslint":  "^9.0.0",
-                            "eslint-config-next":  "^15.0.0",
-                            "playwright-core":  "^1.65.2",
-                            "prettier":  "^3.0.0",
-                            "typescript":  "^5.0.0",
-                            "vitest":  "^2.0.0"
-                        },
-    "engines":  {
-                    "node":  "\u003e=18.18.0"
-                },
-    "name":  "uniaxis-backend",
-    "private":  true,
-    "scripts":  {
-                    "build":  "next build",
-                    "dev":  "next dev",
-                    "format":  "prettier --write .",
-                    "format:check":  "prettier --check .",
-                    "lint":  "next lint",
-                    "start":  "next start",
-                    "test":  "vitest run",
-                    "test:watch":  "vitest",
-                    "test:mobile":  "node scripts/mobile-playwright-audit.mjs",
-                    "test:tablet":  "node scripts/tablet-playwright-audit.mjs",
-                    "test:desktop":  "node scripts/desktop-playwright-audit.mjs"
-                },
-    "version":  "0.1.0"
+  "dependencies": {
+    "@supabase/ssr": "^0.5.0",
+    "@supabase/supabase-js": "^2.45.0",
+    "next": "^15.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "description": "ط¸â€¦ط·آ´ط·آ±ط¸ث†ط·آ¹ ط·آ§ط¸â€‍ط·آ®ط·آ§ط·آ¯ط¸â€¦ (Backend) ط¸â€‍ط¸â€ ط·آ¸ط·آ§ط¸â€¦ UniAxis أ¢â‚¬â€‌ ط·ع¾ط·آ·ط·آ¨ط¸ظ¹ط¸â€ڑ Next.js ط¸â€¦ط·آ¹ Supabase. ط·آ§ط¸â€‍ط·ع¾ط·آ£ط·آ³ط¸ظ¹ط·آ³ ط·آ§ط¸â€‍ط·آ£ط¸ث†ط¸â€‍ ط¸â€‍ط¸â€‍ط¸â€¦ط·آ´ط·آ±ط¸ث†ط·آ¹ (ط¸â€¦ط¸â€،ط¸â€¦ط·آ© ط¢آ«ط·آ¥ط¸â€ ط·آ´ط·آ§ط·طŒ ط·آ§ط¸â€‍ط¸â€¦ط·آ´ط·آ±ط¸ث†ط·آ¹ ط·آ§ط¸â€‍ط·آ®ط¸â€‍ط¸ظ¾ط¸ظ¹ط¢آ»).",
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^15.0.0",
+    "playwright-core": "^1.65.2",
+    "prettier": "^3.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^2.0.0"
+  },
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "name": "uniaxis-backend",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "next lint",
+    "start": "next start",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:mobile": "node scripts/mobile-playwright-audit.mjs",
+    "test:tablet": "node scripts/tablet-playwright-audit.mjs",
+    "test:desktop": "node scripts/desktop-playwright-audit.mjs",
+    "test:hosting": "node scripts/verify-hosting-readiness.mjs"
+  },
+  "version": "0.1.0"
 }

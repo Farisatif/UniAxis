@@ -1,0 +1,25 @@
+[Unit]
+Description=UniAxis Next.js Production Runtime (Prepared - Activated in Deployment Task)
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=uniaxis-deploy
+Group=uniaxis-deploy
+WorkingDirectory=/opt/uniaxis/current
+EnvironmentFile=/etc/uniaxis/secrets.env
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=NODE_OPTIONS=--max-old-space-size=4096
+ExecStart=/usr/bin/npm run start
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
