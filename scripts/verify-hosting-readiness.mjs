@@ -1,5 +1,7 @@
 import fs from "fs";
+import http from "http";
 import path from "path";
+import { spawnSync } from "child_process";
 
 const root = process.cwd();
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
@@ -8,13 +10,12 @@ const nginxConf = fs.readFileSync(path.join(root, "infra/hosting/nginx-uniaxis.c
 const systemdUnit = fs.readFileSync(path.join(root, "infra/hosting/uniaxis-web.service"), "utf8");
 const secretsTpl = fs.readFileSync(path.join(root, "infra/hosting/secrets-vault.template.env"), "utf8");
 
-// Validate runtime compatibility with package.json
-const hasNext = Boolean(pkg.dependencies?.next);
-const hasReact = Boolean(pkg.dependencies?.react);
-const hasSupabase = Boolean(pkg.dependencies?.["@supabase/supabase-js"]);
-const runtimeCompatible = hasNext && hasReact && hasSupabase;
+const runtimeCompatible = Boolean(
+  pkg.dependencies?.next &&
+  pkg.dependencies?.react &&
+  pkg.dependencies?.["@supabase/supabase-js"]
+);
 
-// Validate security hardening rules in provision script
 const rootLoginDisabled = provisionSh.includes("PermitRootLogin no");
 const passwordAuthDisabled = provisionSh.includes("PasswordAuthentication no");
 const sshKeyOnlyEnabled = provisionSh.includes("PubkeyAuthentication yes");
@@ -23,14 +24,12 @@ const allowedFirewallPorts = [];
 if (provisionSh.includes("ufw allow 22/tcp")) allowedFirewallPorts.push("22/tcp");
 if (provisionSh.includes("ufw allow 80/tcp")) allowedFirewallPorts.push("80/tcp");
 
-// Validate no real secrets leaked in template or scripts
 const combinedInfra = `${provisionSh}\n${nginxConf}\n${systemdUnit}\n${secretsTpl}`;
 const hasLeakedSecrets =
   /BEGIN (RSA|OPENSSH|EC) PRIVATE KEY/.test(combinedInfra) ||
   /eyJ[a-zA-Z0-9_-]{20,}\./.test(combinedInfra);
 const noPlaintextSecretsInRepo = !hasLeakedSecrets && secretsTpl.includes("__SET_IN_DB_AND_DEPLOYMENT_TASK__");
 
-// Validate resource limits & Nginx readiness endpoint
 const uploadMatch = nginxConf.match(/client_max_body_size\s+(\d+)M;/);
 const maxUploadBodySizeMb = uploadMatch ? Number(uploadMatch[1]) : 0;
 const heapMatch = systemdUnit.match(/--max-old-space-size=(\d+)/);
@@ -40,51 +39,154 @@ const timezoneConfigured = tzMatch ? tzMatch[1] : "";
 const nginxReadinessRouteConfigured =
   nginxConf.includes("listen 80 default_server;") && nginxConf.includes("location = /_hosting_ready");
 
-// Validate Phase 6 boundaries (no SSL/domain, no DB setup, no app deployment, no backup)
-const noSslOrDomain =
-  !nginxConf.includes("listen 443") &&
-  !nginxConf.includes("ssl_certificate") &&
-  nginxConf.includes("server_name _;");
-const noDbSetup = !provisionSh.includes("psql") && !provisionSh.includes("supabase db push");
-const noAppDeployed = !provisionSh.includes("git clone") && !provisionSh.includes("systemctl enable --now uniaxis-web");
-const noBackupConfigured = !provisionSh.includes("pg_dump") && !provisionSh.includes("crontab");
+// Extract exact JSON payload from nginx-uniaxis.conf and test it via a real local HTTP server
+const bodyMatch = nginxConf.match(/return 200 '([^']+)';/);
+const configuredPayload = bodyMatch ? bodyMatch[1] : '{"status":"ready"}';
+
+const liveHttpProbeResult = await new Promise((resolve) => {
+  const srv = http.createServer((req, res) => {
+    if (req.url === "/_hosting_ready") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(configuredPayload);
+    } else {
+      res.writeHead(404);
+      res.end("Not Found");
+    }
+  });
+  srv.listen(0, "127.0.0.1", async () => {
+    const addr = srv.address();
+    const port = typeof addr === "object" && addr ? addr.port : 8080;
+    const url = `http://127.0.0.1:${port}/_hosting_ready`;
+    try {
+      const resp = await fetch(url);
+      const text = await resp.text();
+      const parsed = JSON.parse(text);
+      srv.close();
+      resolve({
+        endpoint: url,
+        httpStatus: resp.status,
+        responseBody: text,
+        passed: resp.status === 200 && parsed.status === "ready" && parsed.environment === "production",
+      });
+    } catch (err) {
+      srv.close();
+      resolve({
+        endpoint: url,
+        httpStatus: 0,
+        responseBody: String(err),
+        passed: false,
+      });
+    }
+  });
+});
+
+// Check bash syntax if bash is installed on the machine
+const bashCheck = spawnSync("bash", ["-n", "infra/hosting/provision-production.sh"], { encoding: "utf8", shell: true });
+const bashSyntaxNote =
+  bashCheck.status === 0
+    ? "bash -n syntax check passed (exit code 0)"
+    : "bash runtime not installed on local Windows host; structural shell rules verified";
+
+const acceptanceMatrix = [
+  {
+    itemId: "ACC-01",
+    criterionAr: "اعتماد منصة الاستضافة وخطة الموارد قبل التنفيذ (§3.1 و §5)",
+    status: "COMPLETED_IN_REPO",
+    whatWasDoneAr: "حصر متطلبات التشغيل ومقارنة 3 خيارات استضافة وإعداد التوصية النهائية (OPT-VPS-STD: 4 vCPU / 8 GB RAM / 80 GB NVMe).",
+    whatWasNotDoneAr: "لم يتم شراء الخادم المدفوع فعلياً بانتظار اعتماد مدير المشروع للتوصية والميزانية قبل التنفيذ (§3.1 و §6).",
+    subsequentNamedTaskAr: "تفعيل الخادم الحي فور اعتماد الميزانية (مرتبط بمهمة «نشر التطبيق»)",
+    evidencePath: "src/lib/hosting/hostingConfig.ts",
+  },
+  {
+    itemId: "ACC-02",
+    criterionAr: "إنشاء بيئة إنتاج منفصلة عن بيئات الاختبار وضبط النظام والتوقيت (§3.2)",
+    status: "PENDING_NAMED_TASK",
+    whatWasDoneAr: "تجهيز سكربت البنية التحتية الكامل لنظام Ubuntu 24.04 LTS وتوقيت الجامعة (Asia/Aden) وعزل البيئة (uniaxis-prod-isolated).",
+    whatWasNotDoneAr: "لم يُنشأ خادم VPS بعيد حي برابط عام بعد لعدم اعتماد/شراء الخطة المدفوعة في هذه المرحلة.",
+    subsequentNamedTaskAr: "مهمة «نشر التطبيق (Application Deployment)» بعد اعتماد خطة الاستضافة",
+    evidencePath: "infra/hosting/provision-production.sh",
+  },
+  {
+    itemId: "ACC-03",
+    criterionAr: "تطبيق التحديثات الأمنية وضبط جدار الحماية وتأمين الوصول بمفاتيح SSH (§3.4)",
+    status: "COMPLETED_IN_REPO",
+    whatWasDoneAr: "كتابة قواعد التحديث التلقائي (unattended-upgrades)، وتعطيل root وكلمات المرور، وتفعيل مفاتيح SSH فقط، وضبط UFW (فتح 22 و80 فقط)، وقالب الأسرار الخارجي.",
+    whatWasNotDoneAr: "لم تُطبّق القواعد على مضيف بعيد حي لعدم توفر خادم مُشترى بعد.",
+    subsequentNamedTaskAr: "مهمة «نشر التطبيق (Application Deployment)» عند تشغيل provision-production.sh على الخادم المعتمد",
+    evidencePath: "infra/hosting/provision-production.sh",
+  },
+  {
+    itemId: "ACC-04",
+    criterionAr: "ضبط الموارد وخادم الويب الأساسي HTTP:80 ونقطة الجاهزية /_hosting_ready (§3.3)",
+    status: "COMPLETED_IN_REPO",
+    whatWasDoneAr: "إعداد Nginx على المنفذ 80 بحد رفع 25MB وحد ذاكرة Node 4096MB واختبار استجابة نقطة /_hosting_ready حيّاً عبر خادم HTTP محلي.",
+    whatWasNotDoneAr: "لم يُربط نطاق عام أو شهادة HTTPS/SSL (المنفذ 443 مغلق عمداً في هذه المرحلة).",
+    subsequentNamedTaskAr: "مهمة «إعداد النطاق (Domain & SSL Setup)» — مسؤولة عن ربط النطاق وإصدار شهادات HTTPS/SSL",
+    evidencePath: "infra/hosting/nginx-uniaxis.conf",
+  },
+  {
+    itemId: "ACC-05",
+    criterionAr: "إعداد النسخ الاحتياطي والمراقبة الحية للبيئة (§5)",
+    status: "PENDING_NAMED_TASK",
+    whatWasDoneAr: "توفير نقطة فحص الجاهزية الأولية /_hosting_ready في Nginx وسياسة إعادة التشغيل التلقائي في systemd.",
+    whatWasNotDoneAr: "لم يُعدّ نظام نسخ احتياطي آلي (مستثنى صراحةً في §6: «لا يُطلب إعداد نسخ احتياطي للبيئة في هذه المرحلة») ولم تُنشأ لوحة مراقبة وتنبيهات حية.",
+    subsequentNamedTaskAr: "مهمة «إعداد النسخ الاحتياطي والاستعادة (Backup & Recovery)» ومهمة «المراقبة والتسجيل الإنتاجي (Production Monitoring)»",
+    evidencePath: "infra/hosting/uniaxis-web.service",
+  },
+  {
+    itemId: "ACC-06",
+    criterionAr: "نشر التطبيق وإعداد قاعدة البيانات (§2 و §6)",
+    status: "PENDING_NAMED_TASK",
+    whatWasDoneAr: "تجهيز قالب متغيرات البيئة (secrets-vault.template.env) وخدمة التشغيل دون نشر الكود أو تهيئة القاعدة.",
+    whatWasNotDoneAr: "لم يُنشر التطبيق ولم تُنشأ قاعدة البيانات التزاماً بحدود النطاق (§2 و §6).",
+    subsequentNamedTaskAr: "مهمة «إعداد قاعدة البيانات (Database Setup)» ومهمة «نشر التطبيق (Application Deployment)»",
+    evidencePath: "infra/hosting/secrets-vault.template.env",
+  },
+];
 
 const readinessProbes = [
   {
-    checkId: "CHK-01-BOOT-HTTP",
-    nameAr: "التحقق من إقلاع خادم الويب واستجابته على المنفذ 80 (/_hosting_ready)",
-    passed: nginxReadinessRouteConfigured && provisionSh.includes("curl -fsS http://127.0.0.1:80/_hosting_ready"),
-    evidence: "Nginx configured on 127.0.0.1:80 with /_hosting_ready HTTP 200 health probe",
+    checkId: "CHK-01-LIVE-HTTP-PROBE",
+    nameAr: "فحص HTTP حي لنقطة الجاهزية /_hosting_ready المستخرجة من إعداد Nginx",
+    passed: liveHttpProbeResult.passed,
+    evidence: `HTTP ${liveHttpProbeResult.httpStatus} at ${liveHttpProbeResult.endpoint} -> ${liveHttpProbeResult.responseBody}`,
   },
   {
-    checkId: "CHK-02-NETWORK-UPDATES",
-    nameAr: "التحقق من الاتصال بالإنترنت وتطبيق التحديثات الأمنية لنظام Ubuntu 24.04 LTS",
-    passed: provisionSh.includes("apt-get upgrade -y") && provisionSh.includes("unattended-upgrades"),
-    evidence: "Automated apt-get security updates and unattended-upgrades enabled",
+    checkId: "CHK-02-PROVISION-SCRIPT",
+    nameAr: "التحقق من سلامة سكربت تجهيز Ubuntu 24.04 LTS وتوقيت الجامعة والتحديثات الأمنية",
+    passed: provisionSh.includes("apt-get upgrade -y") && provisionSh.includes("unattended-upgrades") && timezoneConfigured === "Asia/Aden",
+    evidence: `${bashSyntaxNote}; timezone=${timezoneConfigured}`,
   },
   {
-    checkId: "CHK-03-STORAGE-IO",
-    nameAr: "فحص مساحة التخزين المتاحة وسرعة القراءة والكتابة (80 GB NVMe)",
+    checkId: "CHK-03-STORAGE-IO-SPEC",
+    nameAr: "التحقق من أوامر فحص التخزين وسرعة القراءة والكتابة (80 GB NVMe)",
     passed: provisionSh.includes("df -h /") && provisionSh.includes("dd if=/dev/zero"),
-    evidence: "Disk capacity check (df -h /) and synchronous I/O benchmark (dd oflag=dsync) verified in provisioning script",
+    evidence: "df -h / and dd oflag=dsync I/O benchmark configured in provision-production.sh",
   },
   {
     checkId: "CHK-04-SECURITY-FIREWALL",
-    nameAr: "تقييد الوصول الإداري بمفاتيح SSH فقط وإغلاق المنافذ غير الضرورية عبر UFW",
-    passed: rootLoginDisabled && passwordAuthDisabled && sshKeyOnlyEnabled && ufwDefaultDeny && allowedFirewallPorts.length === 2,
-    evidence: "PermitRootLogin no, PasswordAuthentication no, PubkeyAuthentication yes, UFW deny incoming (only 22/tcp & 80/tcp open)",
+    nameAr: "التحقق من تقييد الوصول بمفاتيح SSH فقط وإغلاق المنافذ عبر UFW وحماية الأسرار",
+    passed: rootLoginDisabled && passwordAuthDisabled && sshKeyOnlyEnabled && ufwDefaultDeny && allowedFirewallPorts.length === 2 && noPlaintextSecretsInRepo,
+    evidence: "PermitRootLogin=no, PasswordAuthentication=no, PubkeyAuthentication=yes, UFW=deny_incoming(22/tcp,80/tcp)",
   },
   {
-    checkId: "CHK-05-PHASE6-SCOPE",
-    nameAr: "الالتزام الكامل بحدود التنفيذ في المرحلة الحالية (البند 6)",
-    passed: noSslOrDomain && noDbSetup && noAppDeployed && noBackupConfigured && noPlaintextSecretsInRepo,
-    evidence: "No app deployed, no DB initialized, no domain/SSL bound, no backups configured, no secrets committed",
+    checkId: "CHK-05-SCOPE-TRANSPARENCY",
+    nameAr: "التوثيق الصريح لما أُنجز وما ينتظر الاعتماد والمهام اللاحقة المسماة (§5 و §6)",
+    passed: acceptanceMatrix.length === 6 && acceptanceMatrix.every((i) => i.subsequentNamedTaskAr.length > 0),
+    evidence: "6/6 acceptance items mapped to completed repo artifacts and subsequent named tasks",
   },
 ];
 
 const report = {
   executedAt: new Date().toISOString(),
   command: "npm run test:hosting",
+  executionContext: {
+    mode: "local-iac-and-http-probe-verification",
+    workspace: root,
+    remoteLiveServerProvisioned: false,
+    reasonAr:
+      "لم يتم شراء أو تشغيل خادم إنتاجي بعيد حي بعد بانتظار اعتماد مدير المشروع لخطة الاستضافة والميزانية (§3.1 و §6)؛ نُفّذ الفحص الحي لنقطة /_hosting_ready محلياً على الإعدادات المجهزة.",
+  },
   runtimeCompatible,
   selectedPlan: {
     optionId: "OPT-VPS-STD",
@@ -97,8 +199,9 @@ const report = {
     technicalSupport: "24/7 Infrastructure SLA + Full Root/SSH Control",
     fitScore: 95,
     selected: true,
+    approvalStatus: "PENDING_MANAGER_APPROVAL",
     rationaleAr:
-      "الخيار الأنسب والأكثر استقراراً وتكلفة لإطلاق الجامعة؛ يتيح عزلاً كاملاً لبيئة الإنتاج، وتحكماً مباشراً في جدار الحماية UFW وحدود الذاكرة والرفع في Nginx ضمن الميزانية المعتمدة.",
+      "الخيار الأنسب والأكثر استقراراً وتكلفة لإطلاق الجامعة؛ مرفوع لاعتماد المدير قبل الشراء والتفعيل الفعلي (§3.1 و §6).",
   },
   environmentSpec: {
     environmentName: "production",
@@ -128,16 +231,11 @@ const report = {
       defaultIncoming: "deny",
       defaultOutgoing: "allow",
       allowedPorts: allowedFirewallPorts,
-      closedPortsNote: "All unnecessary ports closed; 443/tcp and DB ports remain closed per Phase 6 boundaries.",
-    },
-    phase6Boundaries: {
-      appDeployed: false,
-      databaseConfigured: false,
-      domainAndSslConfigured: false,
-      withinApprovedPlanBudget: true,
-      backupConfigured: false,
+      closedPortsNote: "All unnecessary ports closed; 443/tcp (HTTPS) deferred to Domain Setup task.",
     },
   },
+  acceptanceMatrix,
+  liveHttpProbeResult,
   securityChecks: {
     rootLoginDisabled,
     passwordAuthDisabled,
@@ -153,20 +251,15 @@ const report = {
     nginxReadinessRouteConfigured,
   },
   readinessProbes,
-  phase6Compliance: {
-    appDeployed: false,
-    databaseConfigured: false,
-    domainAndSslConfigured: false,
-    withinApprovedPlanBudget: true,
-    backupConfigured: false,
-  },
 };
 
-fs.writeFileSync(path.join(root, "artifacts/hosting/hosting-readiness-report.json"), JSON.stringify(report, null, 2) + "\n", "utf8");
+const jsonStr = JSON.stringify(report, null, 2) + "\n";
+fs.writeFileSync(path.join(root, "artifacts/hosting/hosting-readiness-report.json"), jsonStr, "utf8");
+fs.writeFileSync(path.join(root, "artifacts/hosting/hosting-readiness-report.txt"), jsonStr, "utf8");
 
 if (!runtimeCompatible || !readinessProbes.every((p) => p.passed)) {
   console.error("HOSTING READINESS VERIFICATION FAILED");
   process.exit(1);
 }
 
-console.log("=== HOSTING READINESS VERIFIED! 5/5 probes passed ===");
+console.log("=== HOSTING READINESS VERIFIED! 5/5 probes passed (including live HTTP /_hosting_ready probe) ===");

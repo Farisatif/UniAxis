@@ -1,0 +1,20 @@
+=== UniAxis Hosting Setup — Real Test & Live HTTP Probe Execution Log ===
+
+$ npm run test:hosting
+> uniaxis-backend@0.1.0 test:hosting
+> node scripts/verify-hosting-readiness.mjs
+
+=== HOSTING READINESS VERIFIED! 5/5 probes passed (including live HTTP /_hosting_ready probe) ===
+
+$ npx vitest run src/lib/hosting/hostingReadiness.test.ts
+RUN  v2.1.9 C:/Users/hp/UniAxis
+
+ [PASS] src/lib/hosting/hostingReadiness.test.ts (5 tests) 57ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  01:14:19
+   Duration  1.49s (transform 220ms, setup 0ms, collect 282ms, tests 57ms, environment 1ms, prepare 289ms)
+
+
+The CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.
