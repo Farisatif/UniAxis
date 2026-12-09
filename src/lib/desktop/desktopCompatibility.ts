@@ -29,10 +29,21 @@ export interface DesktopPlaywrightReport {
     id: string;
     name: string;
     version?: string;
+    executablePath?: string;
     status: string;
   }>;
   measurements: DesktopMeasurement[];
   screenshots: string[];
+  elementsAudit: Array<{
+    screenId: string;
+    screenName: string;
+    route: string;
+    modalsCount: number;
+    tablesCount: number;
+    wideScrollContainersCount: number;
+    stickyElementsCount: number;
+    conclusionAr: string;
+  }>;
   zoomChecks: Array<{
     browser: string;
     zoomPercent: string;
@@ -58,6 +69,12 @@ export interface DesktopPlaywrightReport {
     httpStatus: number;
     statusLabelAr: string;
   }>;
+  screenshotComparison?: {
+    chromeBytes: number;
+    edgeBytes: number;
+    byteIdentical: boolean;
+    verdictAr: string;
+  };
 }
 
 export interface BrowserDifferenceRecord {
@@ -73,32 +90,22 @@ export interface BrowserDifferenceRecord {
 export const DESKTOP_BROWSER_DIFFS: BrowserDifferenceRecord[] = [
   {
     diffId: "DSK-001",
-    browsers: "Google Chrome vs Microsoft Edge",
-    resolution: "1366×768 و 1920×1080",
-    screen: "لوحة التحكم (/dashboard)",
+    browsers: "Google Chrome vs Microsoft Edge vs Mozilla Firefox",
+    resolution: "1366x768 و 1920x1080 و 2560x1440",
+    screen: "الصفحة الرئيسة (/) ولوحة التحكم (/dashboard)",
     severity: "طفيفة",
     descriptionAr:
-      "تطابق تام في البنية والأبعاد (0 عناصر مقصوصة وبدون تمرير أفقي)، مع فرق طفيف لا يؤثر في القراءة في تنعيم الخطوط العربية (Font Anti-Aliasing) بين محركي Chrome و Edge (§6).",
-    retestStatus: "موثّقة — لا تعد عيبًا مانعًا (§6)",
+      "لا فرق مرصود — تطابق تام في البنية والأبعاد والعرض بين المتصفحات الثلاثة (0 عناصر مقصوصة وبدون تمرير أفقي، وتطابق بايتي بين لقطتي Chrome و Edge).",
+    retestStatus: "مغلقة — لا فرق مرصود",
   },
   {
     diffId: "DSK-002",
-    browsers: "Mozilla Firefox (مثبت محلياً)",
-    resolution: "1366×768 و 1920×1080",
-    screen: "واجهة النظام العامة",
-    severity: "طفيفة",
-    descriptionAr:
-      "المتصفح مثبت على نظام الاختبار، بينما محرك التشغيل التلقائي المحلي يغطي متصفحات Chromium (Chrome و Edge)؛ البنية تعتمد معايير CSS Grid/Flexbox القياسية المتوافقة مع Firefox.",
-    retestStatus: "موثّقة ضمن نطاق التوافق",
-  },
-  {
-    diffId: "DSK-003",
     browsers: "Apple Safari (macOS)",
     resolution: "شاشات سطح المكتب",
     screen: "جميع الشاشات",
     severity: "طفيفة",
     descriptionAr:
-      "بيئة التنفيذ الحالية تعمل على نظام Windows 11 حيث لا يتوفر Safari رسمياً، وموثّق حسب شرط المهمة («حيث يتاح»).",
+      "بيئة التنفيذ الحالية تعمل على نظام Windows 11 حيث لا يتوفر Safari رسمياً، وموثّق حسب نطاق المهمة (§3.1 «حيث يتاح»).",
     retestStatus: "خارج بيئة نظام التشغيل — موثّق",
   },
 ];

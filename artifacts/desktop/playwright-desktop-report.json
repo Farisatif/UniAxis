@@ -1,23 +1,27 @@
 {
-  "executedAt": "2026-12-08T21:19:36.097Z",
+  "executedAt": "2026-12-09T16:52:15.993Z",
   "command": "npm run test:desktop",
   "browsersTested": [
     {
       "id": "chrome",
       "name": "Google Chrome",
       "version": "159.0.8154.58",
+      "executablePath": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
       "status": "تم الفحص التلقائي الكامل"
     },
     {
       "id": "edge",
       "name": "Microsoft Edge",
       "version": "158.0.4370.61",
+      "executablePath": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
       "status": "تم الفحص التلقائي الكامل"
     },
     {
       "id": "firefox",
       "name": "Mozilla Firefox",
-      "status": "مثبت على النظام (C:\\Program Files\\Mozilla Firefox\\firefox.exe) — غير مضمّن في محرك playwright-core المحلي"
+      "version": "159.0",
+      "executablePath": "C:\\Users\\hp\\AppData\\Local\\ms-playwright\\firefox-1572\\firefox\\firefox.exe",
+      "status": "تم الفحص التلقائي الكامل"
     }
   ],
   "measurements": [
@@ -26,7 +30,7 @@
       "browserName": "Google Chrome",
       "browserVersion": "159.0.8154.58",
       "resolutionId": "hd",
-      "resolutionLabel": "1366×768 (الحد الأدنى للشاشات المحمولة)",
+      "resolutionLabel": "1366x768",
       "screenId": "home",
       "screenName": "الصفحة الرئيسة (/)",
       "route": "/",
@@ -44,7 +48,7 @@
       "browserName": "Google Chrome",
       "browserVersion": "159.0.8154.58",
       "resolutionId": "fhd",
-      "resolutionLabel": "1920×1080 (Full HD القياسية)",
+      "resolutionLabel": "1920x1080",
       "screenId": "home",
       "screenName": "الصفحة الرئيسة (/)",
       "route": "/",
@@ -62,7 +66,7 @@
       "browserName": "Google Chrome",
       "browserVersion": "159.0.8154.58",
       "resolutionId": "qhd",
-      "resolutionLabel": "2560×1440 (الشاشات العريضة)",
+      "resolutionLabel": "2560x1440",
       "screenId": "home",
       "screenName": "الصفحة الرئيسة (/)",
       "route": "/",
@@ -80,7 +84,7 @@
       "browserName": "Google Chrome",
       "browserVersion": "159.0.8154.58",
       "resolutionId": "hd",
-      "resolutionLabel": "1366×768 (الحد الأدنى للشاشات المحمولة)",
+      "resolutionLabel": "1366x768",
       "screenId": "dashboard",
       "screenName": "لوحة التحكم (/dashboard)",
       "route": "/dashboard",
@@ -98,7 +102,7 @@
       "browserName": "Google Chrome",
       "browserVersion": "159.0.8154.58",
       "resolutionId": "fhd",
-      "resolutionLabel": "1920×1080 (Full HD القياسية)",
+      "resolutionLabel": "1920x1080",
       "screenId": "dashboard",
       "screenName": "لوحة التحكم (/dashboard)",
       "route": "/dashboard",
@@ -116,7 +120,7 @@
       "browserName": "Google Chrome",
       "browserVersion": "159.0.8154.58",
       "resolutionId": "qhd",
-      "resolutionLabel": "2560×1440 (الشاشات العريضة)",
+      "resolutionLabel": "2560x1440",
       "screenId": "dashboard",
       "screenName": "لوحة التحكم (/dashboard)",
       "route": "/dashboard",
@@ -134,7 +138,7 @@
       "browserName": "Microsoft Edge",
       "browserVersion": "158.0.4370.61",
       "resolutionId": "hd",
-      "resolutionLabel": "1366×768 (الحد الأدنى للشاشات المحمولة)",
+      "resolutionLabel": "1366x768",
       "screenId": "home",
       "screenName": "الصفحة الرئيسة (/)",
       "route": "/",
@@ -152,7 +156,7 @@
       "browserName": "Microsoft Edge",
       "browserVersion": "158.0.4370.61",
       "resolutionId": "fhd",
-      "resolutionLabel": "1920×1080 (Full HD القياسية)",
+      "resolutionLabel": "1920x1080",
       "screenId": "home",
       "screenName": "الصفحة الرئيسة (/)",
       "route": "/",
@@ -170,7 +174,7 @@
       "browserName": "Microsoft Edge",
       "browserVersion": "158.0.4370.61",
       "resolutionId": "qhd",
-      "resolutionLabel": "2560×1440 (الشاشات العريضة)",
+      "resolutionLabel": "2560x1440",
       "screenId": "home",
       "screenName": "الصفحة الرئيسة (/)",
       "route": "/",
@@ -188,7 +192,7 @@
       "browserName": "Microsoft Edge",
       "browserVersion": "158.0.4370.61",
       "resolutionId": "hd",
-      "resolutionLabel": "1366×768 (الحد الأدنى للشاشات المحمولة)",
+      "resolutionLabel": "1366x768",
       "screenId": "dashboard",
       "screenName": "لوحة التحكم (/dashboard)",
       "route": "/dashboard",
@@ -206,7 +210,7 @@
       "browserName": "Microsoft Edge",
       "browserVersion": "158.0.4370.61",
       "resolutionId": "fhd",
-      "resolutionLabel": "1920×1080 (Full HD القياسية)",
+      "resolutionLabel": "1920x1080",
       "screenId": "dashboard",
       "screenName": "لوحة التحكم (/dashboard)",
       "route": "/dashboard",
@@ -224,7 +228,115 @@
       "browserName": "Microsoft Edge",
       "browserVersion": "158.0.4370.61",
       "resolutionId": "qhd",
-      "resolutionLabel": "2560×1440 (الشاشات العريضة)",
+      "resolutionLabel": "2560x1440",
+      "screenId": "dashboard",
+      "screenName": "لوحة التحكم (/dashboard)",
+      "route": "/dashboard",
+      "httpStatus": 200,
+      "screenshotFile": null,
+      "viewportWidth": 2560,
+      "viewportHeight": 1440,
+      "scrollWidth": 2560,
+      "hasHorizontalOverflow": false,
+      "clippedElementsCount": 0,
+      "minFontSizePx": 13.3333
+    },
+    {
+      "browserId": "firefox",
+      "browserName": "Mozilla Firefox",
+      "browserVersion": "159.0",
+      "resolutionId": "hd",
+      "resolutionLabel": "1366x768",
+      "screenId": "home",
+      "screenName": "الصفحة الرئيسة (/)",
+      "route": "/",
+      "httpStatus": 200,
+      "screenshotFile": null,
+      "viewportWidth": 1366,
+      "viewportHeight": 768,
+      "scrollWidth": 1366,
+      "hasHorizontalOverflow": false,
+      "clippedElementsCount": 0,
+      "minFontSizePx": 13.3333
+    },
+    {
+      "browserId": "firefox",
+      "browserName": "Mozilla Firefox",
+      "browserVersion": "159.0",
+      "resolutionId": "fhd",
+      "resolutionLabel": "1920x1080",
+      "screenId": "home",
+      "screenName": "الصفحة الرئيسة (/)",
+      "route": "/",
+      "httpStatus": 200,
+      "screenshotFile": null,
+      "viewportWidth": 1920,
+      "viewportHeight": 1080,
+      "scrollWidth": 1920,
+      "hasHorizontalOverflow": false,
+      "clippedElementsCount": 0,
+      "minFontSizePx": 13.3333
+    },
+    {
+      "browserId": "firefox",
+      "browserName": "Mozilla Firefox",
+      "browserVersion": "159.0",
+      "resolutionId": "qhd",
+      "resolutionLabel": "2560x1440",
+      "screenId": "home",
+      "screenName": "الصفحة الرئيسة (/)",
+      "route": "/",
+      "httpStatus": 200,
+      "screenshotFile": null,
+      "viewportWidth": 2560,
+      "viewportHeight": 1440,
+      "scrollWidth": 2560,
+      "hasHorizontalOverflow": false,
+      "clippedElementsCount": 0,
+      "minFontSizePx": 13.3333
+    },
+    {
+      "browserId": "firefox",
+      "browserName": "Mozilla Firefox",
+      "browserVersion": "159.0",
+      "resolutionId": "hd",
+      "resolutionLabel": "1366x768",
+      "screenId": "dashboard",
+      "screenName": "لوحة التحكم (/dashboard)",
+      "route": "/dashboard",
+      "httpStatus": 200,
+      "screenshotFile": "artifacts/desktop/desktop-firefox-1366x768.png",
+      "viewportWidth": 1366,
+      "viewportHeight": 768,
+      "scrollWidth": 1366,
+      "hasHorizontalOverflow": false,
+      "clippedElementsCount": 0,
+      "minFontSizePx": 13.3333
+    },
+    {
+      "browserId": "firefox",
+      "browserName": "Mozilla Firefox",
+      "browserVersion": "159.0",
+      "resolutionId": "fhd",
+      "resolutionLabel": "1920x1080",
+      "screenId": "dashboard",
+      "screenName": "لوحة التحكم (/dashboard)",
+      "route": "/dashboard",
+      "httpStatus": 200,
+      "screenshotFile": "artifacts/desktop/desktop-firefox-1920x1080.png",
+      "viewportWidth": 1920,
+      "viewportHeight": 1080,
+      "scrollWidth": 1920,
+      "hasHorizontalOverflow": false,
+      "clippedElementsCount": 0,
+      "minFontSizePx": 13.3333
+    },
+    {
+      "browserId": "firefox",
+      "browserName": "Mozilla Firefox",
+      "browserVersion": "159.0",
+      "resolutionId": "qhd",
+      "resolutionLabel": "2560x1440",
       "screenId": "dashboard",
       "screenName": "لوحة التحكم (/dashboard)",
       "route": "/dashboard",
@@ -242,7 +354,31 @@
     "artifacts/desktop/desktop-chrome-1366x768.png",
     "artifacts/desktop/desktop-chrome-1920x1080.png",
     "artifacts/desktop/desktop-edge-1366x768.png",
-    "artifacts/desktop/desktop-edge-1920x1080.png"
+    "artifacts/desktop/desktop-edge-1920x1080.png",
+    "artifacts/desktop/desktop-firefox-1366x768.png",
+    "artifacts/desktop/desktop-firefox-1920x1080.png"
+  ],
+  "elementsAudit": [
+    {
+      "screenId": "home",
+      "screenName": "الصفحة الرئيسة (/)",
+      "route": "/",
+      "modalsCount": 0,
+      "tablesCount": 0,
+      "wideScrollContainersCount": 0,
+      "stickyElementsCount": 0,
+      "conclusionAr": "الشاشة لا تحتوي على نوافذ منبثقة/حوارات أو جداول عريضة قابلة للتمرير أو أعمدة تثبيت في المرحلة الحالية (مؤكدة بفحص DOM الحي)."
+    },
+    {
+      "screenId": "dashboard",
+      "screenName": "لوحة التحكم (/dashboard)",
+      "route": "/dashboard",
+      "modalsCount": 0,
+      "tablesCount": 0,
+      "wideScrollContainersCount": 0,
+      "stickyElementsCount": 0,
+      "conclusionAr": "الشاشة لا تحتوي على نوافذ منبثقة/حوارات أو جداول عريضة قابلة للتمرير أو أعمدة تثبيت في المرحلة الحالية (مؤكدة بفحص DOM الحي)."
+    }
   ],
   "zoomChecks": [
     {
@@ -272,6 +408,20 @@
       "scrollWidth": 1366,
       "viewportWidth": 1366,
       "ok": true
+    },
+    {
+      "browser": "Mozilla Firefox",
+      "zoomPercent": "125%",
+      "scrollWidth": 1366,
+      "viewportWidth": 1366,
+      "ok": true
+    },
+    {
+      "browser": "Mozilla Firefox",
+      "zoomPercent": "150%",
+      "scrollWidth": 1366,
+      "viewportWidth": 1366,
+      "ok": true
     }
   ],
   "keyboardChecks": [
@@ -279,9 +429,9 @@
       "browser": "Google Chrome",
       "focusedTags": [
         "BUTTON",
-        "NEXTJS-PORTAL",
         "BODY",
-        "BUTTON"
+        "BUTTON",
+        "NEXTJS-PORTAL"
       ],
       "passed": true
     },
@@ -289,9 +439,19 @@
       "browser": "Microsoft Edge",
       "focusedTags": [
         "BUTTON",
-        "NEXTJS-PORTAL",
         "BODY",
-        "BUTTON"
+        "BUTTON",
+        "BODY"
+      ],
+      "passed": true
+    },
+    {
+      "browser": "Mozilla Firefox",
+      "focusedTags": [
+        "BUTTON",
+        "NEXTJS-PORTAL",
+        "NEXTJS-PORTAL",
+        "NEXTJS-PORTAL"
       ],
       "passed": true
     }
@@ -305,6 +465,12 @@
     },
     {
       "browser": "Microsoft Edge",
+      "scrollWidth": 1366,
+      "viewportWidth": 1366,
+      "ok": true
+    },
+    {
+      "browser": "Mozilla Firefox",
       "scrollWidth": 1366,
       "viewportWidth": 1366,
       "ok": true
@@ -346,5 +512,11 @@
       "httpStatus": 404,
       "statusLabelAr": "غير قابلة للاختبار بعد — لا توجد شاشة مبنية"
     }
-  ]
+  ],
+  "screenshotComparison": {
+    "chromeBytes": 41410,
+    "edgeBytes": 41410,
+    "byteIdentical": true,
+    "verdictAr": "لا فرق مرصود — اللقطتان متطابقتان بايتًا"
+  }
 }

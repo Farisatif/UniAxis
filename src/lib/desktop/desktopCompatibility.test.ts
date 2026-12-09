@@ -3,13 +3,21 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import { DESKTOP_BROWSER_DIFFS, loadDesktopReport } from "./desktopCompatibility";
 
-describe("فحص توافق متصفحات الكمبيوتر (1366×768، 1920×1080، 2560×1440) عبر Playwright", () => {
-  it("1. يتحقق من فحص المتصفحات الرئيسة (Chrome و Edge) ووجود اللقطات الفعلية الأربع", () => {
+describe("فحص توافق متصفحات الكمبيوتر (Chrome و Edge و Firefox) عبر Playwright", () => {
+  it("1. يتحقق من فحص المتصفحات الثلاثة (Chrome و Edge و Firefox) على / و /dashboard ووجود اللقطات الست", () => {
     const report = loadDesktopReport();
-    expect(report.measurements).toHaveLength(12);
-    expect(report.screenshots).toHaveLength(4);
+    expect(report.browsersTested).toHaveLength(3);
+    expect(report.measurements).toHaveLength(18);
+    expect(report.screenshots).toHaveLength(6);
 
-    for (const tag of ["chrome-1366x768", "chrome-1920x1080", "edge-1366x768", "edge-1920x1080"]) {
+    for (const tag of [
+      "chrome-1366x768",
+      "chrome-1920x1080",
+      "edge-1366x768",
+      "edge-1920x1080",
+      "firefox-1366x768",
+      "firefox-1920x1080",
+    ]) {
       expect(report.screenshots.some((s) => s.includes(tag))).toBe(true);
     }
 
@@ -18,7 +26,7 @@ describe("فحص توافق متصفحات الكمبيوتر (1366×768، 1920�
     }
   });
 
-  it("2. يثبت سلامة العرض على دقات 1366×768 و 1920×1080 و 2560×1440 دون تمرير أفقي أو قصّ", () => {
+  it("2. يثبت سلامة العرض على دقات 1366x768 و 1920x1080 و 2560x1440 دون تمرير أفقي أو قصّ", () => {
     const report = loadDesktopReport();
     for (const m of report.measurements) {
       expect(m.httpStatus).toBe(200);
@@ -29,25 +37,32 @@ describe("فحص توافق متصفحات الكمبيوتر (1366×768، 1920�
     }
   });
 
-  it("3. يثبت سلامة التخطيط عند التكبير (125% و 150%) والطباعة والتنقل بلوحة المفاتيح", () => {
+  it("3. يثبت فحص عناصر §3.2 (النوافذ المنبثقة والجداول وأعمدة التثبيت) والتكبير والطباعة ولوحة المفاتيح", () => {
     const report = loadDesktopReport();
-    expect(report.zoomChecks).toHaveLength(4);
+    expect(report.elementsAudit).toHaveLength(2);
+    for (const el of report.elementsAudit) {
+      expect(el.modalsCount).toBe(0);
+      expect(el.wideScrollContainersCount).toBe(0);
+      expect(el.stickyElementsCount).toBe(0);
+    }
+
+    expect(report.zoomChecks).toHaveLength(6);
     for (const z of report.zoomChecks) {
       expect(z.ok).toBe(true);
     }
 
-    expect(report.printChecks).toHaveLength(2);
+    expect(report.printChecks).toHaveLength(3);
     for (const p of report.printChecks) {
       expect(p.ok).toBe(true);
     }
 
-    expect(report.keyboardChecks).toHaveLength(2);
+    expect(report.keyboardChecks).toHaveLength(3);
     for (const k of report.keyboardChecks) {
       expect(k.passed).toBe(true);
     }
   });
 
-  it("4. يثبت أن الشاشات غير المبنية (/login, /attendance, /results, /requests, /reports) غير موجودة وترجع 404", () => {
+  it("4. يثبت أن الشاشات غير المبنية الخمس (/login, /attendance, /results, /requests, /reports) غير موجودة وترجع 404", () => {
     const report = loadDesktopReport();
     expect(report.unbuiltChecks).toHaveLength(5);
     for (const u of report.unbuiltChecks) {
@@ -57,8 +72,10 @@ describe("فحص توافق متصفحات الكمبيوتر (1366×768، 1920�
     }
   });
 
-  it("5. يتحقق من سجل فروقات المتصفحات المصنّف بالأثر وعدم وجود أي فرق مانع", () => {
-    expect(DESKTOP_BROWSER_DIFFS.length).toBeGreaterThanOrEqual(3);
+  it("5. يتحقق من سجل فروقات المتصفحات وتوثيق عدم وجود فرق مرصود في DSK-001", () => {
+    const dsk001 = DESKTOP_BROWSER_DIFFS.find((d) => d.diffId === "DSK-001");
+    expect(dsk001).toBeDefined();
+    expect(dsk001?.descriptionAr).toContain("لا فرق مرصود");
     for (const d of DESKTOP_BROWSER_DIFFS) {
       expect(["مانعة", "مؤثرة", "طفيفة"]).toContain(d.severity);
       expect(d.severity).not.toBe("مانعة");
