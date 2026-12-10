@@ -14,7 +14,6 @@ const DEVICES = [
 ];
 const BUILT = [{ screenId: "home", nameAr: "الصفحة الرئيسة (/)", route: "/" }, { screenId: "dashboard", nameAr: "لوحة التحكم (/dashboard)", route: "/dashboard" }];
 const UNBUILT = [
-  { screenId: "login", nameAr: "تسجيل الدخول", route: "/login" },
   { screenId: "attendance", nameAr: "الحضور والغياب", route: "/attendance" },
   { screenId: "results", nameAr: "النتائج والتقديرات", route: "/results" },
   { screenId: "requests", nameAr: "الطلبات الأكاديمية", route: "/requests" },

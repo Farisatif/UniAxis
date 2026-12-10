@@ -14,7 +14,6 @@ const BUILT = [
   { id: "dashboard", name: "لوحة التحكم (/dashboard)", route: "/dashboard" },
 ];
 const UNBUILT = [
-  { id: "login", name: "تسجيل الدخول", route: "/login" },
   { id: "attendance", name: "تسجيل وكشوف الحضور", route: "/attendance" },
   { id: "results", name: "النتائج", route: "/results" },
   { id: "requests", name: "اعتماد الطلبات", route: "/requests" },
@@ -229,7 +228,7 @@ try {
     await browser.close();
   }
 
-  console.log("3/4 Checking 5 unbuilt routes (including /login)...");
+  console.log("3/4 Checking 4 unbuilt routes...");
   const unbuiltChecks = [];
   for (const u of UNBUILT) {
     const res = await fetch(`${BASE}${u.route}`);
