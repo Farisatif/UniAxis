@@ -1,4 +1,5 @@
 import React from 'react';
+import { OfflineOperationsPanel } from '../../components/OfflineOperationsPanel';
 
 export default function DashboardPage() {
   return (
@@ -54,6 +55,8 @@ export default function DashboardPage() {
             </div>
           </div>
         </section>
+
+        <OfflineOperationsPanel />
       </div>
     </main>
   );

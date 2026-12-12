@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { useAuthStore } from '@/lib/auth/useAuthStore';
 import { runLocalDbTests } from '@/lib/storage/localDb';
 import { PwaManager } from './PwaManager';
+import { DeferredQueueIndicator } from './DeferredQueueIndicator';
 
 export function NavbarLogout() {
   const { logout, isLoggingOut } = useAuthStore();
@@ -17,7 +18,7 @@ export function NavbarLogout() {
   return (
     <header className="flex items-center justify-between px-4 py-2 border-b">
       <PwaManager />
-      <span className="font-semibold">UniAxis</span>
+      <div className="flex items-center gap-3"><span className="font-semibold">UniAxis</span><DeferredQueueIndicator /></div>
       <button
         type="button"
         onClick={logout}

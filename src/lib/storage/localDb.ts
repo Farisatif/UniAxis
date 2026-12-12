@@ -1,5 +1,5 @@
 export const DB_NAME = 'UniAxisLocalDB';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export const STORES = [
   'schedules',
@@ -60,7 +60,7 @@ export function sanitizeData<T>(input: T): T {
   return input;
 }
 
-function openDb(version: number = DB_VERSION): Promise<IDBDatabase> {
+export function openUniAxisDb(version: number = DB_VERSION): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, version);
 
@@ -109,7 +109,7 @@ export async function saveRecord(
     throw new DOMException('Storage quota of 50MB exceeded', 'QuotaExceededError');
   }
 
-  const db = await openDb(dbVersion);
+  const db = await openUniAxisDb(dbVersion);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(storeName, 'readwrite');
     tx.objectStore(storeName).put(sanitized);
@@ -130,7 +130,7 @@ export async function getRecord(
   id: string,
   dbVersion: number = DB_VERSION
 ): Promise<Record<string, unknown> | undefined> {
-  const db = await openDb(dbVersion);
+  const db = await openUniAxisDb(dbVersion);
   const result = await new Promise<Record<string, unknown> | undefined>((resolve, reject) => {
     const tx = db.transaction(storeName, 'readonly');
     const req = tx.objectStore(storeName).get(id);
@@ -145,7 +145,7 @@ export async function getAllRecords(
   storeName: StoreName,
   dbVersion: number = DB_VERSION
 ): Promise<Record<string, unknown>[]> {
-  const db = await openDb(dbVersion);
+  const db = await openUniAxisDb(dbVersion);
   const result = await new Promise<Record<string, unknown>[]>((resolve, reject) => {
     const tx = db.transaction(storeName, 'readonly');
     const req = tx.objectStore(storeName).getAll();
@@ -157,7 +157,7 @@ export async function getAllRecords(
 }
 
 export async function deleteRecord(storeName: StoreName, id: string): Promise<void> {
-  const db = await openDb(DB_VERSION);
+  const db = await openUniAxisDb(DB_VERSION);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(storeName, 'readwrite');
     tx.objectStore(storeName).delete(id);
@@ -168,7 +168,7 @@ export async function deleteRecord(storeName: StoreName, id: string): Promise<vo
 }
 
 export async function enforceQuotaLimit(): Promise<number> {
-  const db = await openDb(DB_VERSION);
+  const db = await openUniAxisDb(DB_VERSION);
   const storeNames = Array.from(db.objectStoreNames) as StoreName[];
 
   const entries: { store: StoreName; id: string; updatedAt: number; bytes: number }[] = [];
@@ -214,7 +214,7 @@ export async function enforceQuotaLimit(): Promise<number> {
 }
 
 export async function clearAllUserData(): Promise<void> {
-  const db = await openDb(DB_VERSION);
+  const db = await openUniAxisDb(DB_VERSION);
   const storeNames = Array.from(db.objectStoreNames);
   if (storeNames.length > 0) {
     await new Promise<void>((resolve, reject) => {
@@ -241,7 +241,7 @@ export async function runLocalDbTests(): Promise<void> {
 
   // [1/5] حفظ وقراءة جداول فصل دراسي كامل على v1 مع قياس الزمن الفعلي
   const tWrite0 = performance.now();
-  const dbV1 = await openDb(1);
+  const dbV1 = await openUniAxisDb(1);
   await new Promise<void>((resolve, reject) => {
     const tx = dbV1.transaction('schedules', 'readwrite');
     const store = tx.objectStore('schedules');
@@ -278,7 +278,7 @@ export async function runLocalDbTests(): Promise<void> {
   );
 
   // [3/5] ترقية البنية الحية (v1 -> v2) بدون حذف قاعدة البيانات
-  const dbV2 = await openDb(2);
+  const dbV2 = await openUniAxisDb(2);
   const storesList = Array.from(dbV2.objectStoreNames);
   const hasAll7 = STORES.every((s) => storesList.includes(s));
   const afterUpgradeRecords = await new Promise<Record<string, unknown>[]>((resolve, reject) => {
