@@ -303,22 +303,12 @@
   "keyboardChecks": [
     {
       "browser": "Google Chrome",
-      "focusedTags": [
-        "BUTTON",
-        "BUTTON",
-        "BUTTON",
-        "BUTTON"
-      ],
+      "focusedTags": ["BUTTON", "BUTTON", "BUTTON", "BUTTON"],
       "passed": true
     },
     {
       "browser": "Microsoft Edge",
-      "focusedTags": [
-        "BUTTON",
-        "BUTTON",
-        "BUTTON",
-        "BUTTON"
-      ],
+      "focusedTags": ["BUTTON", "BUTTON", "BUTTON", "BUTTON"],
       "passed": true
     }
   ],

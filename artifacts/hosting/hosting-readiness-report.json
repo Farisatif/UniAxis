@@ -49,10 +49,7 @@
       "engine": "UFW",
       "defaultIncoming": "deny",
       "defaultOutgoing": "allow",
-      "allowedPorts": [
-        "22/tcp",
-        "80/tcp"
-      ],
+      "allowedPorts": ["22/tcp", "80/tcp"],
       "closedPortsNote": "All unnecessary ports closed; 443/tcp (HTTPS) deferred to Domain Setup task."
     }
   },
@@ -123,10 +120,7 @@
     "passwordAuthDisabled": true,
     "sshKeyOnlyEnabled": true,
     "ufwDefaultDeny": true,
-    "allowedFirewallPorts": [
-      "22/tcp",
-      "80/tcp"
-    ],
+    "allowedFirewallPorts": ["22/tcp", "80/tcp"],
     "noPlaintextSecretsInRepo": true
   },
   "resourceChecks": {

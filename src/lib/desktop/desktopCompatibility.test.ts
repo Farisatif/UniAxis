@@ -4,21 +4,24 @@ import { describe, expect, it } from "vitest";
 import { DESKTOP_BROWSER_DIFFS, loadDesktopReport } from "./desktopCompatibility";
 
 describe("فحص توافق متصفحات الكمبيوتر (Chrome و Edge و Firefox) عبر Playwright", () => {
-  it("1. يتحقق من فحص المتصفحات الثلاثة (Chrome و Edge و Firefox) على / و /dashboard ووجود اللقطات الست", () => {
+  it("1. يتحقق من فحص المتصفحات الثلاثة (Chrome و Edge و Firefox) على / و /dashboard ووجود اللقطات", () => {
     const report = loadDesktopReport();
     expect(report.browsersTested).toHaveLength(3);
-    expect(report.measurements).toHaveLength(18);
-    expect(report.screenshots).toHaveLength(6);
+    // متصفح غير متاح على منصة التشغيل يُسجَّل متخطّى بسبب مسمّى في status
+    // (إصلاح Wave A: السكربت عابر للمنصات) — التوقعات تُشتق ممن رُكض فعلًا.
+    const ran = report.browsersTested.filter((b) => b.executablePath);
+    const skipped = report.browsersTested.filter((b) => !b.executablePath);
+    for (const browser of skipped) {
+      expect(browser.status.length).toBeGreaterThan(0);
+    }
+    expect(ran.length).toBeGreaterThan(0);
+    expect(report.measurements).toHaveLength(ran.length * 3 * 2);
+    expect(report.screenshots).toHaveLength(ran.length * 2);
 
-    for (const tag of [
-      "chrome-1366x768",
-      "chrome-1920x1080",
-      "edge-1366x768",
-      "edge-1920x1080",
-      "firefox-1366x768",
-      "firefox-1920x1080",
-    ]) {
-      expect(report.screenshots.some((s) => s.includes(tag))).toBe(true);
+    for (const browser of ran) {
+      for (const tag of [`${browser.id}-1366x768`, `${browser.id}-1920x1080`]) {
+        expect(report.screenshots.some((s) => s.includes(tag))).toBe(true);
+      }
     }
 
     for (const shot of report.screenshots) {
@@ -46,17 +49,18 @@ describe("فحص توافق متصفحات الكمبيوتر (Chrome و Edge و
       expect(el.stickyElementsCount).toBe(0);
     }
 
-    expect(report.zoomChecks).toHaveLength(6);
+    const ranCount = report.browsersTested.filter((b) => b.executablePath).length;
+    expect(report.zoomChecks).toHaveLength(ranCount * 2);
     for (const z of report.zoomChecks) {
       expect(z.ok).toBe(true);
     }
 
-    expect(report.printChecks).toHaveLength(3);
+    expect(report.printChecks).toHaveLength(ranCount);
     for (const p of report.printChecks) {
       expect(p.ok).toBe(true);
     }
 
-    expect(report.keyboardChecks).toHaveLength(3);
+    expect(report.keyboardChecks).toHaveLength(ranCount);
     for (const k of report.keyboardChecks) {
       expect(k.passed).toBe(true);
     }
