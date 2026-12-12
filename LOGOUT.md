@@ -1,6 +1,7 @@
 # توثيق وتنفيذ خدمة تسجيل الخروج (Logout) — نظام UniAxis
 
 ## 1. نظرة عامة وهيكل الملفات (TypeScript)
+
 تم تنفيذ خدمة تسجيل الخروج من جهة الخادم بلغة TypeScript لإنهاء الجلسة الحالية فعلياً وإبطال رمز المصادقة الخاص بها فوراً دون التأثير على جلسات المستخدم في الأجهزة الأخرى، مع تسجيل الحدث في سجل الأنشطة دون حفظ أي أسرار أو رموز، وتغطية نقطة النهاية باختبارات آلية عبر Vitest:
 
 - `src/lib/auth/sessionStore.ts` — مخزن الجلسات النشطة (`activeSessions`)، التحقق من توقيع الرمز (`verifyAuthToken`) وربط الجلسة والمستخدم (`revokeCurrentSession`)، وقائمة إبطال الرموز (`revokedTokens`).
@@ -13,6 +14,7 @@
 ## 2. الكود الفعلي المنفّذ في المستودع (TypeScript)
 
 ### أ. مخزن الجلسات وقائمة الإبطال (`src/lib/auth/sessionStore.ts`)
+
 ```ts
 import crypto from "crypto";
 
@@ -77,7 +79,7 @@ const revokedTokens =
   (globalForAuth.__uniaxisRevokedTokens = new Map<string, number>());
 
 function getAuthSecret(): string {
-  return process.env.AUTH_SECRET || "uniaxis-dev-secret-key-2026";
+  // السرّ من البيئة فقط — لا قيمة احتياطية (أُزيلت 2026-12-13)؛ غيابه فشل مغلق.
 }
 
 export function hashToken(token: string): string {
@@ -93,11 +95,10 @@ function purgeExpiredRevocations(): void {
   }
 }
 
-export function signAuthToken(params: {
-  userId: string;
-  sessionId: string;
-  ttlMs?: number;
-}): { token: string; expiresAt: number } {
+export function signAuthToken(params: { userId: string; sessionId: string; ttlMs?: number }): {
+  token: string;
+  expiresAt: number;
+} {
   const now = Date.now();
   const ttlMs = params.ttlMs ?? 3_600_000;
   const payload: TokenPayload = {
@@ -139,7 +140,7 @@ export function verifyAuthToken(token: string): VerifiedTokenResult {
 
   try {
     const parsed = JSON.parse(
-      Buffer.from(encodedPayload, "base64url").toString("utf8")
+      Buffer.from(encodedPayload, "base64url").toString("utf8"),
     ) as Partial<TokenPayload>;
 
     if (
@@ -254,11 +255,7 @@ export function revokeCurrentSession({
   }
 
   const alreadyRevoked = isTokenRevoked(token) || (session !== null && !session.active);
-  const revocationExpiry = Math.max(
-    verified.payload.exp,
-    tokenExpiresAt ?? 0,
-    Date.now() + 60_000
-  );
+  const revocationExpiry = Math.max(verified.payload.exp, tokenExpiresAt ?? 0, Date.now() + 60_000);
 
   revokedTokens.set(tokenDigest, revocationExpiry);
 
@@ -277,6 +274,7 @@ export function revokeCurrentSession({
 ```
 
 ### ب. تسجيل حدث الخروج في سجل الأنشطة (`src/lib/audit/activityLogger.ts`)
+
 ```ts
 import crypto from "crypto";
 
@@ -303,8 +301,7 @@ const globalForAudit = globalThis as unknown as {
 };
 
 const activityLogs =
-  globalForAudit.__uniaxisActivityLogs ??
-  (globalForAudit.__uniaxisActivityLogs = []);
+  globalForAudit.__uniaxisActivityLogs ?? (globalForAudit.__uniaxisActivityLogs = []);
 
 export function logLogoutEvent({
   userId,
@@ -314,9 +311,7 @@ export function logLogoutEvent({
 }: LogoutEventInput): ActivityLogEntry {
   const now = Date.now();
   const durationMs =
-    typeof loginTimestamp === "number" && loginTimestamp <= now
-      ? now - loginTimestamp
-      : null;
+    typeof loginTimestamp === "number" && loginTimestamp <= now ? now - loginTimestamp : null;
 
   const entry: ActivityLogEntry = {
     eventId: `evt_${crypto.randomUUID()}`,
@@ -339,13 +334,10 @@ export function getActivityLogs(): ActivityLogEntry[] {
 ```
 
 ### ج. نقطة نهاية تسجيل الخروج (`src/app/api/auth/logout/route.ts`)
+
 ```ts
 import { NextRequest, NextResponse } from "next/server";
-import {
-  isTokenRevoked,
-  revokeCurrentSession,
-  verifyAuthToken,
-} from "@/lib/auth/sessionStore";
+import { isTokenRevoked, revokeCurrentSession, verifyAuthToken } from "@/lib/auth/sessionStore";
 import { logLogoutEvent } from "@/lib/audit/activityLogger";
 
 function extractBearerToken(request: NextRequest): string | null {
@@ -361,9 +353,10 @@ function unauthorizedResponse(): NextResponse {
   return NextResponse.json(
     {
       success: false,
-      message: "\u063a\u064a\u0631 \u0645\u0635\u0631\u062d \u0628\u0627\u0644\u0648\u0635\u0648\u0644",
+      message:
+        "\u063a\u064a\u0631 \u0645\u0635\u0631\u062d \u0628\u0627\u0644\u0648\u0635\u0648\u0644",
     },
-    { status: 401 }
+    { status: 401 },
   );
 }
 
@@ -384,7 +377,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       userId: verified.payload.sub,
       sessionId: verified.payload.sid,
     },
-    { status: 200 }
+    { status: 200 },
   );
 }
 
@@ -443,14 +436,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   return NextResponse.json(
     {
       success: true,
-      message: "\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062e\u0631\u0648\u062c \u0628\u0646\u062c\u0627\u062d",
+      message:
+        "\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062e\u0631\u0648\u062c \u0628\u0646\u062c\u0627\u062d",
     },
-    { status: 200 }
+    { status: 200 },
   );
 }
 ```
 
 ### د. اختبارات نقطة النهاية (`src/app/api/auth/logout/route.test.ts`)
+
 ```ts
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
@@ -460,7 +455,11 @@ import { getActivityLogs } from "../../../../lib/audit/activityLogger";
 
 const ENDPOINT_URL = "http://localhost:3000/api/auth/logout";
 
-function buildRequest(method: "POST" | "GET", token?: string, body?: Record<string, unknown>): NextRequest {
+function buildRequest(
+  method: "POST" | "GET",
+  token?: string,
+  body?: Record<string, unknown>,
+): NextRequest {
   const headers = new Headers();
   if (token) {
     headers.set("authorization", `Bearer ${token}`);
@@ -553,7 +552,7 @@ describe("POST /api/auth/logout", () => {
       userId: "usr_vitest_104",
     });
     const mismatchRes = await POST(
-      buildRequest("POST", sessionOne.token, { sessionId: "sess_vitest_other" })
+      buildRequest("POST", sessionOne.token, { sessionId: "sess_vitest_other" }),
     );
     expect(mismatchRes.status).toBe(401);
 
@@ -574,12 +573,12 @@ describe("POST /api/auth/logout", () => {
 
 ## 3. سلوك الخروج في الحالات الحدّية (§3.4 Edge Cases)
 
-| الحالة الحدّية | السلوك المنفّذ في الخادم | رمز الاستجابة |
-| :--- | :--- | :---: |
-| **1. طلب خروج دون مصادقة (مجهول المصدر)** | يُرفض الطلب فوراً برسالة عامة «غير مصرح بالوصول» دون كشف أي بيانات. | `401 Unauthorized` |
-| **2. جلسة منتهية الصلاحية أصلاً** | يتحقق `verifyAuthToken` من التوقيع، ويسجّل بصمة الرمز (`SHA-256`) في `revokedTokens` ويعيد استجابة نجاح موحدة. | `200 OK` |
-| **3. تكرار طلب الخروج مرتين متتاليتين (Idempotent)** | تعيد `revokeCurrentSession` القيمة `{ ok: true, alreadyRevoked: true }` فلا يتكرر تسجيل حدث `AUTH_LOGOUT` وتُعاد نفس استجابة النجاح. | `200 OK` |
-| **4. وجود جلسات أخرى على أجهزة أخرى** | يقتصر الإبطال على `sessionId` والرمز المرسل في الطلب الحالي فقط، وتبقى جلسات الأجهزة الأخرى نشطة. | `200 OK` |
+| الحالة الحدّية                                        | السلوك المنفّذ في الخادم                                                                                                             |   رمز الاستجابة    |
+| :--------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- | :----------------: |
+| **1. طلب خروج دون مصادقة (مجهول المصدر)**            | يُرفض الطلب فوراً برسالة عامة «غير مصرح بالوصول» دون كشف أي بيانات.                                                                   | `401 Unauthorized` |
+| **2. جلسة منتهية الصلاحية أصلاً**                     | يتحقق `verifyAuthToken` من التوقيع، ويسجّل بصمة الرمز (`SHA-256`) في `revokedTokens` ويعيد استجابة نجاح موحدة.                       |      `200 OK`      |
+| **3. تكرار طلب الخروج مرتين متتاليتين (Idempotent)** | تعيد `revokeCurrentSession` القيمة `{ ok: true, alreadyRevoked: true }` فلا يتكرر تسجيل حدث `AUTH_LOGOUT` وتُعاد نفس استجابة النجاح. |      `200 OK`      |
+| **4. وجود جلسات أخرى على أجهزة أخرى**                | يقتصر الإبطال على `sessionId` والرمز المرسل في الطلب الحالي فقط، وتبقى جلسات الأجهزة الأخرى نشطة.                                   |      `200 OK`      |
 
 ---
 
@@ -587,10 +586,10 @@ describe("POST /api/auth/logout", () => {
 
 تُختبر جميع المعايير آلياً باستدعاء معالج نقطة النهاية `POST /api/auth/logout` مباشرة في `src/app/api/auth/logout/route.test.ts`:
 
-1. **إنهاء الجلسة الحالية عند الخروج:** يتحقق الاختبار الأول من استدعاء `POST(request)` برمز جلسة نشطة وإرجاع `200 OK` مع `{ success: true }`. 
-2. **إبطال رمز المصادقة فوراً:** يتحقق الاختبار الأول من أن استدعاء `GET(request)` بعد الخروج بنفس الرمز يُرفض فوراً برمز `401 Unauthorized`. 
-3. **عدم التأثير على جلسات الأجهزة الأخرى:** يتحقق الاختبار الثالث من أن تسجيل خروج `sess_vitest_dev_a` يبطل رمزها (`401`) بينما يبقى استدعاء `GET(request)` برمز `sess_vitest_dev_b` نشطاً برمز `200 OK`. 
-4. **تسجيل الحدث في سجل الأنشطة دون أسرار:** يتحقق الاختبار الأول من إضافة سجل `AUTH_LOGOUT` في `getActivityLogs()` مع `sessionId` و`userId` وخلوّ السجل تماماً من الرمز الخام أو أي مفاتيح سرية. 
+1. **إنهاء الجلسة الحالية عند الخروج:** يتحقق الاختبار الأول من استدعاء `POST(request)` برمز جلسة نشطة وإرجاع `200 OK` مع `{ success: true }`.
+2. **إبطال رمز المصادقة فوراً:** يتحقق الاختبار الأول من أن استدعاء `GET(request)` بعد الخروج بنفس الرمز يُرفض فوراً برمز `401 Unauthorized`.
+3. **عدم التأثير على جلسات الأجهزة الأخرى:** يتحقق الاختبار الثالث من أن تسجيل خروج `sess_vitest_dev_a` يبطل رمزها (`401`) بينما يبقى استدعاء `GET(request)` برمز `sess_vitest_dev_b` نشطاً برمز `200 OK`.
+4. **تسجيل الحدث في سجل الأنشطة دون أسرار:** يتحقق الاختبار الأول من إضافة سجل `AUTH_LOGOUT` في `getActivityLogs()` مع `sessionId` و`userId` وخلوّ السجل تماماً من الرمز الخام أو أي مفاتيح سرية.
 5. **التكافؤ (Idempotency) ومعالجة الطلبات غير المصادق عليها والمنتهية:** يتحقق الاختبار الثاني من إرجاع `200 OK` للجلسة منتهية الصلاحية، ويتحقق الاختبار الرابع من رفض الطلبات بلا مصادقة أو غير المطابقة للجلسة برمز `401 Unauthorized`، وإرجاع `200 OK` عند تكرار `POST` دون تكرار سجل الأنشطة.
 
 ---

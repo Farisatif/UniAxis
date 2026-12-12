@@ -20,9 +20,7 @@ describe("تقييد محاولات الدخول (src/lib/auth/rateLimit.ts)", (
   });
 
   it("1. التطبيع: تقليم + أحرف صغيرة — نفس البريد بأشكال مختلفة عدّاد واحد", () => {
-    expect(normalizeEmail("  Login.Test@Alnasser.edu.ye ")).toBe(
-      "login.test@alnasser.edu.ye",
-    );
+    expect(normalizeEmail("  Login.Test@Alnasser.edu.ye ")).toBe("login.test@alnasser.edu.ye");
     recordFailure("Login.Test@Alnasser.edu.ye");
     expect(isLocked("login.test@alnasser.edu.ye")).toBe(false);
     expect(isLocked("  LOGIN.TEST@ALNASSER.EDU.YE")).toBe(false);

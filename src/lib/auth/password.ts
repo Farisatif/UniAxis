@@ -39,10 +39,7 @@ export async function hashPassword(plainPassword: string): Promise<string> {
  * التحقق من كلمة مرور مقابل تجزئة مخزنة.
  * أي تجزئة بصيغة غير صالحة أو بطول غير متطابق تُرفَض بأمان (false) دون رمي خطأ.
  */
-export async function verifyPassword(
-  plainPassword: string,
-  storedHash: string,
-): Promise<boolean> {
+export async function verifyPassword(plainPassword: string, storedHash: string): Promise<boolean> {
   const parts = storedHash.split("$");
   if (parts.length !== 6 || parts[0] !== "scrypt") {
     return false;

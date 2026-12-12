@@ -21,10 +21,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * المدخلات. البريد يُقلَّم قبل الفحص؛ وكلمة المرور المكوّنة من فراغات فقط
  * تُعامل كحقل فارغ.
  */
-export function validateLoginInput(
-  email: string,
-  password: string,
-): LoginFormErrors {
+export function validateLoginInput(email: string, password: string): LoginFormErrors {
   const errors: LoginFormErrors = {};
   const cleanEmail = email.trim();
   if (!cleanEmail) {
@@ -47,6 +44,12 @@ export function validateLoginInput(
 export function getLoginErrorMessage(code: string | null | undefined): string {
   if (code === "INVALID_CREDENTIALS") {
     return "بيانات الدخول غير صحيحة";
+  }
+  if (code === "ACCOUNT_DISABLED") {
+    return "هذا الحساب معطّل. تواصل مع الإدارة.";
+  }
+  if (code === "RATE_LIMITED") {
+    return "كثرت المحاولات. انتظر قليلاً ثم أعد المحاولة.";
   }
   return "تعذّر الاتصال، حاول مرة أخرى";
 }

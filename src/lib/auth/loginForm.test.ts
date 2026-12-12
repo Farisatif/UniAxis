@@ -35,9 +35,7 @@ describe("التحقق من مدخلات تسجيل الدخول", () => {
   });
 
   it("بريد صحيح حوله فراغات يُقبل بعد التقليم", () => {
-    expect(validateLoginInput("  student@uniaxis.edu  ", "secret")).toEqual(
-      {},
-    );
+    expect(validateLoginInput("  student@uniaxis.edu  ", "secret")).toEqual({});
   });
 
   it("لا حد أدنى لطول كلمة المرور عند الدخول — حرف واحد يكفي للتحقق", () => {
@@ -51,27 +49,17 @@ describe("التحقق من مدخلات تسجيل الدخول", () => {
 
 describe("تعيين رسائل الخطأ العربية", () => {
   it("INVALID_CREDENTIALS ← «بيانات الدخول غير صحيحة»", () => {
-    expect(getLoginErrorMessage("INVALID_CREDENTIALS")).toBe(
-      "بيانات الدخول غير صحيحة",
-    );
+    expect(getLoginErrorMessage("INVALID_CREDENTIALS")).toBe("بيانات الدخول غير صحيحة");
   });
 
   it("خطأ الشبكة ← «تعذّر الاتصال، حاول مرة أخرى»", () => {
-    expect(getLoginErrorMessage("NETWORK_ERROR")).toBe(
-      "تعذّر الاتصال، حاول مرة أخرى",
-    );
+    expect(getLoginErrorMessage("NETWORK_ERROR")).toBe("تعذّر الاتصال، حاول مرة أخرى");
   });
 
   it("أي رمز آخر أو غياب الرمز ← الرسالة العامة نفسها", () => {
-    expect(getLoginErrorMessage("INTERNAL_ERROR")).toBe(
-      "تعذّر الاتصال، حاول مرة أخرى",
-    );
-    expect(getLoginErrorMessage("UNKNOWN_ERROR")).toBe(
-      "تعذّر الاتصال، حاول مرة أخرى",
-    );
-    expect(getLoginErrorMessage(undefined)).toBe(
-      "تعذّر الاتصال، حاول مرة أخرى",
-    );
+    expect(getLoginErrorMessage("INTERNAL_ERROR")).toBe("تعذّر الاتصال، حاول مرة أخرى");
+    expect(getLoginErrorMessage("UNKNOWN_ERROR")).toBe("تعذّر الاتصال، حاول مرة أخرى");
+    expect(getLoginErrorMessage(undefined)).toBe("تعذّر الاتصال، حاول مرة أخرى");
     expect(getLoginErrorMessage(null)).toBe("تعذّر الاتصال، حاول مرة أخرى");
     expect(getLoginErrorMessage("")).toBe("تعذّر الاتصال، حاول مرة أخرى");
   });

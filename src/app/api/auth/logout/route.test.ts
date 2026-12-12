@@ -1,12 +1,22 @@
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeAll } from "vitest";
 import { GET, POST } from "./route";
 import { createSession, signAuthToken } from "../../../../lib/auth/sessionStore";
 import { getActivityLogs } from "../../../../lib/audit/activityLogger";
 
 const ENDPOINT_URL = "http://localhost:3000/api/auth/logout";
 
-function buildRequest(method: "POST" | "GET", token?: string, body?: Record<string, unknown>): NextRequest {
+// سرّ التوقيع من البيئة فقط (لا قيمة احتياطية مكتوبة منذ 2026-12-13) —
+// الاختبارات تحقن قيمة اختبارية صريحة.
+beforeAll(() => {
+  process.env.AUTH_SECRET = "test-only-secret-value";
+});
+
+function buildRequest(
+  method: "POST" | "GET",
+  token?: string,
+  body?: Record<string, unknown>,
+): NextRequest {
   const headers = new Headers();
   if (token) {
     headers.set("authorization", `Bearer ${token}`);
@@ -99,7 +109,7 @@ describe("POST /api/auth/logout", () => {
       userId: "usr_vitest_104",
     });
     const mismatchRes = await POST(
-      buildRequest("POST", sessionOne.token, { sessionId: "sess_vitest_other" })
+      buildRequest("POST", sessionOne.token, { sessionId: "sess_vitest_other" }),
     );
     expect(mismatchRes.status).toBe(401);
 

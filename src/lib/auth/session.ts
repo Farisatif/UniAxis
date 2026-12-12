@@ -57,11 +57,19 @@ export function getSession(): StoredSession | null {
   }
   try {
     const user = JSON.parse(rawUser) as LoginUser;
+    const isNamedLink = (value: unknown): boolean =>
+      typeof value === "object" &&
+      value !== null &&
+      typeof (value as Record<string, unknown>).id === "string" &&
+      typeof (value as Record<string, unknown>).name === "string";
     if (
       typeof user?.id !== "string" ||
       typeof user?.email !== "string" ||
       typeof user?.name !== "string" ||
-      typeof user?.role !== "string"
+      !Array.isArray(user?.roles) ||
+      !user.roles.every(isNamedLink) ||
+      !Array.isArray(user?.departments) ||
+      !user.departments.every(isNamedLink)
     ) {
       return null;
     }

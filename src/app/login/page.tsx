@@ -17,8 +17,9 @@ import {
  * المستخدم 10 ديسمبر 2026): خلفية بيضاء، وعمود متمركز ضيق، وعنوان داكن،
  * وحقلا البريد الجامعي وكلمة المرور، وزر أزرق مملوء، وشريط دعم باهت،
  * وتذييل «© ٢٠٢٦ جامعة الناصر / سياسة الخصوصية».
- * تبني على Mock معزول (loginAdapter) إلى حين الربط الحقيقي في نظام
- * المصادقة (5.2). بعد النجاح التوجيه إلى /dashboard لكل الأدوار.
+ * مربوطة بخدمة الدخول الحقيقية POST /api/auth/login عبر loginAdapter
+ * (حُذف الـ Mock في موجة إصلاح المدير 2026-12-13). بعد النجاح التوجيه
+ * إلى /dashboard لكل الأدوار.
  *
  * ما أُسقط عمدًا من الإطار بقرار المدير (خارج نطاق المهمة): صف «تذكرني على
  * هذا الجهاز / نسيت كلمة المرور؟» (تذكّرني واستعادة كلمة المرور خارجا
@@ -199,9 +200,7 @@ export default function LoginPage() {
 
       <div style={styles.content}>
         <h1 style={styles.title}>تسجيل الدخول</h1>
-        <p style={styles.subtitle}>
-          استخدم حسابك الجامعي للوصول إلى بوابة UniAxis.
-        </p>
+        <p style={styles.subtitle}>استخدم حسابك الجامعي للوصول إلى بوابة UniAxis.</p>
 
         <form onSubmit={handleSubmit} noValidate>
           {formError ? (
@@ -226,9 +225,7 @@ export default function LoginPage() {
               disabled={loading}
               style={styles.input}
             />
-            {fieldErrors.email ? (
-              <p style={styles.fieldError}>{fieldErrors.email}</p>
-            ) : null}
+            {fieldErrors.email ? <p style={styles.fieldError}>{fieldErrors.email}</p> : null}
           </div>
 
           <div style={{ marginBottom: "1.5rem" }}>
@@ -246,9 +243,7 @@ export default function LoginPage() {
               disabled={loading}
               style={styles.input}
             />
-            {fieldErrors.password ? (
-              <p style={styles.fieldError}>{fieldErrors.password}</p>
-            ) : null}
+            {fieldErrors.password ? <p style={styles.fieldError}>{fieldErrors.password}</p> : null}
           </div>
 
           <button
@@ -260,9 +255,7 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p style={styles.supportBar}>
-          تواجه مشكلة في الدخول؟ تواصل مع الدعم الفني.
-        </p>
+        <p style={styles.supportBar}>تواجه مشكلة في الدخول؟ تواصل مع الدعم الفني.</p>
 
         <div style={styles.footer}>
           <span>© ٢٠٢٦ جامعة الناصر</span>

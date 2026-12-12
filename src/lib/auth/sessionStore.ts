@@ -60,8 +60,24 @@ const revokedTokens =
   globalForAuth.__uniaxisRevokedTokens ??
   (globalForAuth.__uniaxisRevokedTokens = new Map<string, number>());
 
+/**
+ * مفتاح توقيع الرموز من البيئة فقط — لا قيمة احتياطية مكتوبة أبدًا.
+ * غياب AUTH_SECRET فشل مغلق: التوقيع يرمي خطأ إعداد، والتحقق يرفض كل رمز.
+ * (أُزيلت القيمة الحرفية المنشورة في موجة إصلاح المدير 2026-12-13.)
+ */
 function getAuthSecret(): string {
-  return process.env.AUTH_SECRET || "uniaxis-dev-secret-key-2026";
+  const secret = process.env.AUTH_SECRET ?? "";
+  if (!secret) {
+    throw new Error(
+      "مفتاح توقيع المصادقة AUTH_SECRET غير مضبوط — أضفه إلى ‎.env.local‎ (خادم فقط).",
+    );
+  }
+  return secret;
+}
+
+function tryGetAuthSecret(): string | null {
+  const secret = process.env.AUTH_SECRET ?? "";
+  return secret ? secret : null;
 }
 
 export function hashToken(token: string): string {
@@ -77,11 +93,10 @@ function purgeExpiredRevocations(): void {
   }
 }
 
-export function signAuthToken(params: {
-  userId: string;
-  sessionId: string;
-  ttlMs?: number;
-}): { token: string; expiresAt: number } {
+export function signAuthToken(params: { userId: string; sessionId: string; ttlMs?: number }): {
+  token: string;
+  expiresAt: number;
+} {
   const now = Date.now();
   const ttlMs = params.ttlMs ?? 3_600_000;
   const payload: TokenPayload = {
@@ -110,8 +125,13 @@ export function verifyAuthToken(token: string): VerifiedTokenResult {
     return { valid: false };
   }
   const [encodedPayload, signature] = parts;
+  const secret = tryGetAuthSecret();
+  if (!secret) {
+    // بلا مفتاح بيئة لا يُقبل أي رمز — فشل مغلق لا قبول افتراضي.
+    return { valid: false };
+  }
   const expectedSig = crypto
-    .createHmac("sha256", getAuthSecret())
+    .createHmac("sha256", secret)
     .update(encodedPayload)
     .digest("base64url");
 
@@ -123,7 +143,7 @@ export function verifyAuthToken(token: string): VerifiedTokenResult {
 
   try {
     const parsed = JSON.parse(
-      Buffer.from(encodedPayload, "base64url").toString("utf8")
+      Buffer.from(encodedPayload, "base64url").toString("utf8"),
     ) as Partial<TokenPayload>;
 
     if (
@@ -238,11 +258,7 @@ export function revokeCurrentSession({
   }
 
   const alreadyRevoked = isTokenRevoked(token) || (session !== null && !session.active);
-  const revocationExpiry = Math.max(
-    verified.payload.exp,
-    tokenExpiresAt ?? 0,
-    Date.now() + 60_000
-  );
+  const revocationExpiry = Math.max(verified.payload.exp, tokenExpiresAt ?? 0, Date.now() + 60_000);
 
   revokedTokens.set(tokenDigest, revocationExpiry);
 
