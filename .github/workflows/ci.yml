@@ -1,0 +1,37 @@
+name: CI
+
+# بوابات هندسية عند كل دفع وطلب دمج (Wave C — 2026-12-13):
+# تثبيت نظيف، اختبارات، فحص أنواع، lint، بناء إنتاج، وتنسيق.
+# قيم البيئة أدناه عناصر نائبة للبناء فقط — لا أسرار حقيقية في CI.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
+      AUTH_SECRET: ci-placeholder-secret-not-for-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (clean)
+        run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+      - name: Format check
+        run: npm run format:check
