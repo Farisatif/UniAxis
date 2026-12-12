@@ -9,6 +9,7 @@ export const STORES = [
   'requests',
   'userProfile',
   'syncMeta',
+  'deferredOperations',
 ] as const;
 
 export type StoreName = (typeof STORES)[number];

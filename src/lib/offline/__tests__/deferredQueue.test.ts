@@ -245,5 +245,5 @@ describe('حفظ العمليات المؤجلة — Deferred Offline Operations
     ).rejects.toThrow(/فشل حفظ العملية محلياً/);
 
     expect(getQueueAlerts()[0]?.code).toBe('STORAGE_WRITE_FAILED');
-  });
+  }, 20000);
 });

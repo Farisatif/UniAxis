@@ -166,13 +166,13 @@ export function installMockIndexedDb(): void {
               },
             };
 
-            setTimeout(() => {
+            queueMicrotask(() => {
               if (tx.error && typeof tx.onerror === 'function') {
                 (tx.onerror as (ev: unknown) => void)({ target: tx });
               } else if (typeof tx.oncomplete === 'function') {
                 (tx.oncomplete as (ev: unknown) => void)({ target: tx });
               }
-            }, 0);
+            });
 
             return tx;
           },
