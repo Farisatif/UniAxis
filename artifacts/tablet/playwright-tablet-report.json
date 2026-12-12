@@ -1,5 +1,5 @@
 {
-  "executedAt": "2026-12-08T21:39:42.183Z",
+  "executedAt": "2026-12-12T21:54:09.234Z",
   "command": "npm run test:tablet",
   "measurements": [
     {
@@ -18,8 +18,8 @@
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
       "gridColumnsCount": 0,
-      "contentFillPercent": 98,
-      "minFontSizePx": 13.3333
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     },
     {
       "tabletId": "8in",
@@ -37,8 +37,8 @@
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
       "gridColumnsCount": 0,
-      "contentFillPercent": 99,
-      "minFontSizePx": 13.3333
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     },
     {
       "tabletId": "10in",
@@ -56,8 +56,8 @@
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
       "gridColumnsCount": 0,
-      "contentFillPercent": 98,
-      "minFontSizePx": 13.3333
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     },
     {
       "tabletId": "10in",
@@ -75,8 +75,8 @@
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
       "gridColumnsCount": 0,
-      "contentFillPercent": 99,
-      "minFontSizePx": 13.3333
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     },
     {
       "tabletId": "11in",
@@ -94,8 +94,8 @@
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
       "gridColumnsCount": 0,
-      "contentFillPercent": 98,
-      "minFontSizePx": 13.3333
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     },
     {
       "tabletId": "11in",
@@ -113,8 +113,8 @@
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
       "gridColumnsCount": 0,
-      "contentFillPercent": 99,
-      "minFontSizePx": 13.3333
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     },
     {
       "tabletId": "8in",
@@ -131,9 +131,9 @@
       "scrollWidth": 744,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "gridColumnsCount": 1,
-      "contentFillPercent": 98,
-      "minFontSizePx": 13.3333
+      "gridColumnsCount": 2,
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     },
     {
       "tabletId": "8in",
@@ -150,9 +150,9 @@
       "scrollWidth": 1133,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "gridColumnsCount": 1,
-      "contentFillPercent": 99,
-      "minFontSizePx": 13.3333
+      "gridColumnsCount": 4,
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     },
     {
       "tabletId": "10in",
@@ -169,9 +169,9 @@
       "scrollWidth": 820,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "gridColumnsCount": 1,
-      "contentFillPercent": 98,
-      "minFontSizePx": 13.3333
+      "gridColumnsCount": 2,
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     },
     {
       "tabletId": "10in",
@@ -188,9 +188,9 @@
       "scrollWidth": 1180,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "gridColumnsCount": 1,
-      "contentFillPercent": 99,
-      "minFontSizePx": 13.3333
+      "gridColumnsCount": 4,
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     },
     {
       "tabletId": "11in",
@@ -207,9 +207,9 @@
       "scrollWidth": 834,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "gridColumnsCount": 1,
-      "contentFillPercent": 98,
-      "minFontSizePx": 13.3333
+      "gridColumnsCount": 2,
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     },
     {
       "tabletId": "11in",
@@ -226,9 +226,9 @@
       "scrollWidth": 1194,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "gridColumnsCount": 1,
-      "contentFillPercent": 99,
-      "minFontSizePx": 13.3333
+      "gridColumnsCount": 4,
+      "contentFillPercent": 100,
+      "minFontSizePx": 12
     }
   ],
   "unbuiltChecks": [

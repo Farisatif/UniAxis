@@ -1,5 +1,5 @@
 {
-  "executedAt": "2026-12-08T20:27:29.325Z",
+  "executedAt": "2026-12-12T21:54:00.137Z",
   "command": "npm run test:mobile",
   "builtMeasurements": [
     {
@@ -22,8 +22,8 @@
       "scrollWidth": 375,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "ios-small-se",
@@ -45,8 +45,8 @@
       "scrollWidth": 667,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-small-a14",
@@ -68,8 +68,8 @@
       "scrollWidth": 360,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-small-a14",
@@ -91,8 +91,8 @@
       "scrollWidth": 800,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "ios-medium-15",
@@ -114,8 +114,8 @@
       "scrollWidth": 393,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "ios-medium-15",
@@ -137,8 +137,8 @@
       "scrollWidth": 852,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-medium-s24",
@@ -160,8 +160,8 @@
       "scrollWidth": 412,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-medium-s24",
@@ -183,8 +183,8 @@
       "scrollWidth": 915,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "ios-large-15pm",
@@ -206,8 +206,8 @@
       "scrollWidth": 430,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "ios-large-15pm",
@@ -229,8 +229,8 @@
       "scrollWidth": 932,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-large-s24u",
@@ -252,8 +252,8 @@
       "scrollWidth": 440,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-large-s24u",
@@ -275,8 +275,8 @@
       "scrollWidth": 956,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "ios-small-se",
@@ -298,8 +298,8 @@
       "scrollWidth": 375,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "ios-small-se",
@@ -321,8 +321,8 @@
       "scrollWidth": 667,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-small-a14",
@@ -344,8 +344,8 @@
       "scrollWidth": 360,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-small-a14",
@@ -367,8 +367,8 @@
       "scrollWidth": 800,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "ios-medium-15",
@@ -390,8 +390,8 @@
       "scrollWidth": 393,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "ios-medium-15",
@@ -413,8 +413,8 @@
       "scrollWidth": 852,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-medium-s24",
@@ -436,8 +436,8 @@
       "scrollWidth": 412,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-medium-s24",
@@ -459,8 +459,8 @@
       "scrollWidth": 915,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "ios-large-15pm",
@@ -482,8 +482,8 @@
       "scrollWidth": 430,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "ios-large-15pm",
@@ -505,8 +505,8 @@
       "scrollWidth": 932,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-large-s24u",
@@ -528,8 +528,8 @@
       "scrollWidth": 440,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     },
     {
       "deviceId": "android-large-s24u",
@@ -551,18 +551,11 @@
       "scrollWidth": 956,
       "hasHorizontalOverflow": false,
       "clippedElementsCount": 0,
-      "minFontSizePx": 13.3333,
-      "logoutButtonHeightPx": 21
+      "minFontSizePx": 12,
+      "logoutButtonHeightPx": 34
     }
   ],
   "unbuiltRouteChecks": [
-    {
-      "screenId": "login",
-      "nameAr": "تسجيل الدخول",
-      "route": "/login",
-      "httpStatus": 404,
-      "statusLabelAr": "غير قابلة للاختبار بعد — لا توجد شاشة مبنية"
-    },
     {
       "screenId": "attendance",
       "nameAr": "الحضور والغياب",
@@ -613,7 +606,7 @@
       "steps": [
         "1. فتح الصفحة الرئيسة (/) -> \"UniAxis — مشروع الخادم\"",
         "2. فتح لوحة التحكم (/dashboard) -> \"لوحة التحكم — UniAxis\"",
-        "3. لمس زر \"تسجيل الخروج\" -> POST /api/auth/logout (HTTP 401)"
+        "3. لمس زر \"العمليات المؤجلة0\" -> POST /api/auth/logout (HTTP 401)"
       ],
       "logoutApiHttpStatus": 401,
       "verifiedOnBuiltRoutes": true

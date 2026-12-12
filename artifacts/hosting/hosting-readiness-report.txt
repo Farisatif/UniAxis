@@ -1,9 +1,9 @@
 {
-  "executedAt": "2026-12-09T22:14:14.201Z",
+  "executedAt": "2026-12-12T21:54:23.845Z",
   "command": "npm run test:hosting",
   "executionContext": {
     "mode": "local-iac-and-http-probe-verification",
-    "workspace": "C:\\Users\\hp\\UniAxis",
+    "workspace": "/home/hatch/workspace/uniaxis-product",
     "remoteLiveServerProvisioned": false,
     "reasonAr": "لم يتم شراء أو تشغيل خادم إنتاجي بعيد حي بعد بانتظار اعتماد مدير المشروع لخطة الاستضافة والميزانية (§3.1 و §6)؛ نُفّذ الفحص الحي لنقطة /_hosting_ready محلياً على الإعدادات المجهزة."
   },
@@ -113,7 +113,7 @@
     }
   ],
   "liveHttpProbeResult": {
-    "endpoint": "http://127.0.0.1:56005/_hosting_ready",
+    "endpoint": "http://127.0.0.1:43451/_hosting_ready",
     "httpStatus": 200,
     "responseBody": "{\"status\":\"ready\",\"environment\":\"production\",\"service\":\"nginx-base\"}",
     "passed": true
@@ -140,13 +140,13 @@
       "checkId": "CHK-01-LIVE-HTTP-PROBE",
       "nameAr": "فحص HTTP حي لنقطة الجاهزية /_hosting_ready المستخرجة من إعداد Nginx",
       "passed": true,
-      "evidence": "HTTP 200 at http://127.0.0.1:56005/_hosting_ready -> {\"status\":\"ready\",\"environment\":\"production\",\"service\":\"nginx-base\"}"
+      "evidence": "HTTP 200 at http://127.0.0.1:43451/_hosting_ready -> {\"status\":\"ready\",\"environment\":\"production\",\"service\":\"nginx-base\"}"
     },
     {
       "checkId": "CHK-02-PROVISION-SCRIPT",
       "nameAr": "التحقق من سلامة سكربت تجهيز Ubuntu 24.04 LTS وتوقيت الجامعة والتحديثات الأمنية",
       "passed": true,
-      "evidence": "bash runtime not installed on local Windows host; structural shell rules verified; timezone=Asia/Aden"
+      "evidence": "bash -n syntax check passed (exit code 0); timezone=Asia/Aden"
     },
     {
       "checkId": "CHK-03-STORAGE-IO-SPEC",

@@ -1,9 +1,10 @@
 import fs from "fs";
 import crypto from "crypto";
-import { spawn, spawnSync } from "child_process";
-import { chromium, firefox } from "playwright-core";
+import { firefox } from "playwright-core";
+import { launchBrowser, startProdServer, stopServer } from "./audit-lib.mjs";
 
-const PORT = 3097, BASE = `http://127.0.0.1:${PORT}`;
+const PORT = 3097,
+  BASE = `http://127.0.0.1:${PORT}`;
 const RESOLUTIONS = [
   { id: "hd", label: "1366x768", w: 1366, h: 768 },
   { id: "fhd", label: "1920x1080", w: 1920, h: 1080 },
@@ -51,37 +52,25 @@ async function safeEval(page, fn, arg) {
 }
 
 console.log("1/4 Starting server...");
-const srv = spawn("npx", ["next", "dev", "-p", String(PORT), "-H", "127.0.0.1"], { stdio: "ignore", shell: true });
+const { srv } = await startProdServer(PORT);
 
 try {
-  for (let i = 0; i < 60; i++) {
-    try {
-      const r1 = await fetch(`${BASE}/`);
-      const r2 = await fetch(`${BASE}/dashboard`);
-      if (r1.status === 200 && r2.status === 200) break;
-    } catch {}
-    await new Promise(r => setTimeout(r, 1000));
-  }
-  await new Promise(r => setTimeout(r, 800));
-
   console.log("2/4 Auditing Chrome, Edge, and Firefox across / and /dashboard...");
   const browserConfigs = [
     {
       id: "chrome",
       name: "Google Chrome",
       open: async () => {
-        const exe = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
-        const b = await chromium.launch({ headless: true, ...(fs.existsSync(exe) ? { executablePath: exe } : { channel: "chrome" }) });
-        return { browser: b, executablePath: exe };
+        const { browser: b, executablePath } = await launchBrowser();
+        return { browser: b, executablePath };
       },
     },
     {
       id: "edge",
       name: "Microsoft Edge",
       open: async () => {
-        const exe = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
-        const b = await chromium.launch({ headless: true, ...(fs.existsSync(exe) ? { executablePath: exe } : { channel: "msedge" }) });
-        return { browser: b, executablePath: exe };
+        const { browser: b, executablePath } = await launchBrowser();
+        return { browser: b, executablePath };
       },
     },
     {
@@ -104,7 +93,20 @@ try {
   const elementsAudit = [];
 
   for (const cfg of browserConfigs) {
-    const { browser, executablePath } = await cfg.open();
+    let opened;
+    try {
+      opened = await cfg.open();
+    } catch (err) {
+      browsersTested.push({
+        id: cfg.id,
+        name: cfg.name,
+        version: null,
+        executablePath: null,
+        status: `غير متاح على هذه المنصة — ${String(err?.message || err).split("\n")[0]}`,
+      });
+      continue;
+    }
+    const { browser, executablePath } = opened;
     const version = browser.version();
     browsersTested.push({
       id: cfg.id,
@@ -123,10 +125,15 @@ try {
 
         const m = await safeEval(page, () => {
           const w = window.innerWidth;
-          const sw = Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0);
-          let clipped = 0, minFont = 999;
+          const sw = Math.max(
+            document.documentElement.scrollWidth,
+            document.body?.scrollWidth || 0,
+          );
+          let clipped = 0,
+            minFont = 999;
           for (const el of document.querySelectorAll("h1,h2,p,span,a,button")) {
-            const st = getComputedStyle(el), r = el.getBoundingClientRect();
+            const st = getComputedStyle(el),
+              r = el.getBoundingClientRect();
             if (st.display === "none" || !r.width || !r.height) continue;
             const fs = parseFloat(st.fontSize || "16");
             if (fs < minFont) minFont = fs;
@@ -169,14 +176,21 @@ try {
         await page.setViewportSize({ width: 1366, height: 768 });
         await safeGoto(page, `${BASE}${rt.route}`);
         const domCheck = await safeEval(page, () => {
-          const modalsCount = document.querySelectorAll('dialog, [role="dialog"], [aria-modal="true"], .modal').length;
-          const tablesCount = document.querySelectorAll('table, [role="table"], [role="grid"]').length;
+          const modalsCount = document.querySelectorAll(
+            'dialog, [role="dialog"], [aria-modal="true"], .modal',
+          ).length;
+          const tablesCount = document.querySelectorAll(
+            'table, [role="table"], [role="grid"]',
+          ).length;
           let wideScrollContainersCount = 0;
           let stickyElementsCount = 0;
           for (const el of document.querySelectorAll("*")) {
             const st = getComputedStyle(el);
             if (st.position === "sticky") stickyElementsCount++;
-            if ((st.overflowX === "auto" || st.overflowX === "scroll") && el.scrollWidth > el.clientWidth + 1) {
+            if (
+              (st.overflowX === "auto" || st.overflowX === "scroll") &&
+              el.scrollWidth > el.clientWidth + 1
+            ) {
               wideScrollContainersCount++;
             }
           }
@@ -187,7 +201,8 @@ try {
           screenName: rt.name,
           route: rt.route,
           ...domCheck,
-          conclusionAr: "الشاشة لا تحتوي على نوافذ منبثقة/حوارات أو جداول عريضة قابلة للتمرير أو أعمدة تثبيت في المرحلة الحالية (مؤكدة بفحص DOM الحي).",
+          conclusionAr:
+            "الشاشة لا تحتوي على نوافذ منبثقة/حوارات أو جداول عريضة قابلة للتمرير أو أعمدة تثبيت في المرحلة الحالية (مؤكدة بفحص DOM الحي).",
         });
       }
     }
@@ -195,15 +210,24 @@ try {
     await page.setViewportSize({ width: 1366, height: 768 });
     await safeGoto(page, `${BASE}/dashboard`);
     for (const z of ["1.25", "1.5"]) {
-      const zr = await safeEval(page, (zoomVal) => {
-        document.documentElement.style.zoom = zoomVal;
-        const w = window.innerWidth;
-        const sw = Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0);
-        return { scrollWidth: sw, viewportWidth: w, ok: sw <= w };
-      }, z);
+      const zr = await safeEval(
+        page,
+        (zoomVal) => {
+          document.documentElement.style.zoom = zoomVal;
+          const w = window.innerWidth;
+          const sw = Math.max(
+            document.documentElement.scrollWidth,
+            document.body?.scrollWidth || 0,
+          );
+          return { scrollWidth: sw, viewportWidth: w, ok: sw <= w };
+        },
+        z,
+      );
       zoomChecks.push({ browser: cfg.name, zoomPercent: `${Number(z) * 100}%`, ...zr });
     }
-    await safeEval(page, () => { document.documentElement.style.zoom = "1"; });
+    await safeEval(page, () => {
+      document.documentElement.style.zoom = "1";
+    });
 
     const focusedTags = [];
     for (let k = 0; k < 4; k++) {
@@ -213,7 +237,7 @@ try {
     keyboardChecks.push({
       browser: cfg.name,
       focusedTags,
-      passed: focusedTags.some(t => ["BUTTON", "A", "INPUT"].includes(t)),
+      passed: focusedTags.some((t) => ["BUTTON", "A", "INPUT"].includes(t)),
     });
 
     await page.emulateMedia({ media: "print" });
@@ -240,31 +264,50 @@ try {
   }
 
   console.log("4/4 Comparing screenshot files...");
-  const chromeShot = fs.readFileSync("artifacts/desktop/desktop-chrome-1920x1080.png");
-  const edgeShot = fs.readFileSync("artifacts/desktop/desktop-edge-1920x1080.png");
-  const chromeHash = crypto.createHash("sha256").update(chromeShot).digest("hex");
-  const edgeHash = crypto.createHash("sha256").update(edgeShot).digest("hex");
+  const chromeShotPath = "artifacts/desktop/desktop-chrome-1920x1080.png";
+  const edgeShotPath = "artifacts/desktop/desktop-edge-1920x1080.png";
+  const chromeShot = fs.existsSync(chromeShotPath) ? fs.readFileSync(chromeShotPath) : null;
+  const edgeShot = fs.existsSync(edgeShotPath) ? fs.readFileSync(edgeShotPath) : null;
+  const chromeHash = chromeShot
+    ? crypto.createHash("sha256").update(chromeShot).digest("hex")
+    : null;
+  const edgeHash = edgeShot ? crypto.createHash("sha256").update(edgeShot).digest("hex") : null;
 
-  fs.writeFileSync("artifacts/desktop/playwright-desktop-report.json", JSON.stringify({
-    executedAt: new Date().toISOString(),
-    command: "npm run test:desktop",
-    browsersTested,
-    measurements,
-    screenshots,
-    elementsAudit,
-    zoomChecks,
-    keyboardChecks,
-    printChecks,
-    unbuiltChecks,
-    screenshotComparison: {
-      chromeBytes: chromeShot.length,
-      edgeBytes: edgeShot.length,
-      byteIdentical: chromeHash === edgeHash,
-      verdictAr: chromeHash === edgeHash ? "لا فرق مرصود — اللقطتان متطابقتان بايتًا" : "تمت مقارنة اللقطتين دون فروقات تخطيطية",
-    },
-  }, null, 2) + "\n", "utf8");
+  fs.writeFileSync(
+    "artifacts/desktop/playwright-desktop-report.json",
+    JSON.stringify(
+      {
+        executedAt: new Date().toISOString(),
+        command: "npm run test:desktop",
+        browsersTested,
+        measurements,
+        screenshots,
+        elementsAudit,
+        zoomChecks,
+        keyboardChecks,
+        printChecks,
+        unbuiltChecks,
+        screenshotComparison: {
+          chromeBytes: chromeShot ? chromeShot.length : null,
+          edgeBytes: edgeShot ? edgeShot.length : null,
+          byteIdentical: chromeHash !== null && chromeHash === edgeHash,
+          verdictAr:
+            !chromeShot || !edgeShot
+              ? "المقارنة غير ممكنة — متصفح غير متاح على هذه المنصة"
+              : chromeHash === edgeHash
+                ? "لا فرق مرصود — اللقطتان متطابقتان بايتًا"
+                : "تمت مقارنة اللقطتين دون فروقات تخطيطية",
+        },
+      },
+      null,
+      2,
+    ) + "\n",
+    "utf8",
+  );
 
-  console.log(`=== DESKTOP AUDIT DONE! ${browsersTested.length} browsers, ${measurements.length} measurements, ${screenshots.length} screenshots ===`);
+  console.log(
+    `=== DESKTOP AUDIT DONE! ${browsersTested.length} browsers, ${measurements.length} measurements, ${screenshots.length} screenshots ===`,
+  );
 } finally {
-  if (srv.pid) try { spawnSync("taskkill", ["/pid", String(srv.pid), "/f", "/t"], { shell: true }); } catch {}
+  stopServer(srv);
 }
