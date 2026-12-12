@@ -19,7 +19,7 @@ export function resetMockIndexedDb(): void {
   forceNextWriteError = null;
 }
 
-function makeRequest<T>(executor: () => T): IDBRequest<T> {
+function makeRequest<T>(executor: () => T, tx?: Record<string, unknown>): IDBRequest<T> {
   const req: Record<string, unknown> = {
     result: undefined,
     error: null,
@@ -34,6 +34,7 @@ function makeRequest<T>(executor: () => T): IDBRequest<T> {
       }
     } catch (e) {
       req.error = e;
+      if (tx) tx.error = e;
       if (typeof req.onerror === 'function') {
         (req.onerror as (ev: unknown) => void)({ target: req });
       }
@@ -112,7 +113,7 @@ export function installMockIndexedDb(): void {
                       const key = String(val[schema.keyPath]);
                       schema.records.set(key, structuredClone(val));
                       return key;
-                    });
+                    }, tx);
                   },
                   add(val: RecordItem) {
                     return makeRequest(() => {
@@ -137,7 +138,7 @@ export function installMockIndexedDb(): void {
                       }
                       schema.records.set(key, structuredClone(val));
                       return key;
-                    });
+                    }, tx);
                   },
                   get(key: string) {
                     return makeRequest(() => {
@@ -166,13 +167,13 @@ export function installMockIndexedDb(): void {
               },
             };
 
-            queueMicrotask(() => {
+            setTimeout(() => {
               if (tx.error && typeof tx.onerror === 'function') {
                 (tx.onerror as (ev: unknown) => void)({ target: tx });
               } else if (typeof tx.oncomplete === 'function') {
                 (tx.oncomplete as (ev: unknown) => void)({ target: tx });
               }
-            });
+            }, 0);
 
             return tx;
           },
