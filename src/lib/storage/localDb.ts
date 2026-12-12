@@ -85,6 +85,18 @@ export function openUniAxisDb(version: number = DB_VERSION): Promise<IDBDatabase
             const store = db.createObjectStore(name, { keyPath: 'id' });
             store.createIndex('updatedAt', 'updatedAt', { unique: false });
           }
+
+      if (oldVersion < 3 && version >= 3) {
+        if (!db.objectStoreNames.contains('deferredOperations')) {
+          const store = db.createObjectStore('deferredOperations', {
+            keyPath: 'clientOperationId',
+          });
+          store.createIndex('createdSeq', 'createdSeq', { unique: true });
+          store.createIndex('dedupeKey', 'dedupeKey', { unique: true });
+          store.createIndex('actorId', 'actorId', { unique: false });
+          store.createIndex('status', 'status', { unique: false });
+        }
+      }
         }
       }
     };
@@ -175,6 +187,7 @@ export async function enforceQuotaLimit(): Promise<number> {
   let totalBytes = 0;
 
   for (const store of storeNames) {
+    if (store === 'deferredOperations') continue;
     const records = await new Promise<Record<string, unknown>[]>((resolve, reject) => {
       const tx = db.transaction(store, 'readonly');
       const req = tx.objectStore(store).getAll();
