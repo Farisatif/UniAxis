@@ -20,7 +20,9 @@ describe("فحص إعداد وتأمين بيئة الاستضافة الإنت�
     expect(selectedPlans[0].approvalStatus).toBe("PENDING_MANAGER_APPROVAL");
     expect(selectedPlans[0].vcpu).toBeGreaterThanOrEqual(HOSTING_RUNTIME_REQUIREMENTS.minCpuCores);
     expect(selectedPlans[0].ramGb).toBeGreaterThanOrEqual(HOSTING_RUNTIME_REQUIREMENTS.minRamGb);
-    expect(selectedPlans[0].storageNvmeGb).toBeGreaterThanOrEqual(HOSTING_RUNTIME_REQUIREMENTS.minStorageGb);
+    expect(selectedPlans[0].storageNvmeGb).toBeGreaterThanOrEqual(
+      HOSTING_RUNTIME_REQUIREMENTS.minStorageGb,
+    );
   });
 
   it("2. يثبت توثيق جميع بنود القبول (§5) وتحديد المهمة اللاحقة المسماة لكل بند غير منجز", () => {

@@ -68,12 +68,8 @@ describe("فحص توافق متصفحات الكمبيوتر (Chrome و Edge و
     // (9 ديسمبر) ولا يُعدَّل يدويًا أبدًا؛ تُعاد توليده بتشغيل `npm run test:desktop`
     // على Windows. لذلك نستثني /login من قائمة اللقطة هنا ونثبت أنها مبنية الآن،
     // وتبقى القائمة 4 شاشات؛ وبعد التشغيل التالي للتدقيق يصبح الاستثناء بلا أثر.
-    expect(
-      fs.existsSync(path.join(process.cwd(), "src/app/login/page.tsx")),
-    ).toBe(true);
-    const stillUnbuilt = report.unbuiltChecks.filter(
-      (u) => u.route !== "/login",
-    );
+    expect(fs.existsSync(path.join(process.cwd(), "src/app/login/page.tsx"))).toBe(true);
+    const stillUnbuilt = report.unbuiltChecks.filter((u) => u.route !== "/login");
     expect(stillUnbuilt).toHaveLength(4);
     for (const u of stillUnbuilt) {
       expect(fs.existsSync(path.join(process.cwd(), `src/app${u.route}/page.tsx`))).toBe(false);

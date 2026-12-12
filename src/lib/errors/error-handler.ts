@@ -97,9 +97,7 @@ export interface WithErrorHandlerOptions {
  * ويعيده بالغلاف الموحد، ويضع ترويسة x-request-id على كل استجابة
  * (نجاحاً كانت أو خطأً). استجابات النجاح تمر كما هي دون إعادة تغليف.
  */
-export function withErrorHandler<
-  TContext = { params: Promise<Record<string, string | string[]>> },
->(
+export function withErrorHandler<TContext = { params: Promise<Record<string, string | string[]>> }>(
   handler: (request: NextRequest, context: TContext) => Promise<Response> | Response,
   options: WithErrorHandlerOptions = {},
 ): (request: NextRequest, context: TContext) => Promise<Response> {

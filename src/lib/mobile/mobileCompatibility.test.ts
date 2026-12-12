@@ -28,12 +28,8 @@ describe("قياسات التوافق الفعلية مع الهواتف عبر 
     // ولا يُعدَّل يدويًا أبدًا؛ تُعاد توليده بتشغيل سكربت التدقيق على Windows.
     // لذلك نستثني /login من قائمة اللقطة هنا ونثبت أنها مبنية الآن، وتبقى
     // القائمة 5 مسارات؛ وبعد التشغيل التالي للتدقيق يصبح الاستثناء بلا أثر.
-    expect(
-      fs.existsSync(path.join(process.cwd(), "src/app/login/page.tsx")),
-    ).toBe(true);
-    const stillUnbuilt = r.unbuiltRouteChecks.filter(
-      (u) => u.route !== "/login",
-    );
+    expect(fs.existsSync(path.join(process.cwd(), "src/app/login/page.tsx"))).toBe(true);
+    const stillUnbuilt = r.unbuiltRouteChecks.filter((u) => u.route !== "/login");
     expect(stillUnbuilt).toHaveLength(5);
     for (const u of stillUnbuilt) {
       expect(fs.existsSync(path.join(process.cwd(), `src/app${u.route}/page.tsx`))).toBe(false);
@@ -56,6 +52,8 @@ describe("قياسات التوافق الفعلية مع الهواتف عبر 
     const r = loadPlaywrightReport();
     expect(r.executedRoleFlowEvidence.builtScreensFlow.verifiedOnBuiltRoutes).toBe(true);
     expect([200, 401]).toContain(r.executedRoleFlowEvidence.builtScreensFlow.logoutApiHttpStatus);
-    expect(r.executedRoleFlowEvidence.unbuiltRoleScreensStatus).toContain("غير قابلة للاختبار بعد — لا توجد شاشة مبنية");
+    expect(r.executedRoleFlowEvidence.unbuiltRoleScreensStatus).toContain(
+      "غير قابلة للاختبار بعد — لا توجد شاشة مبنية",
+    );
   });
 });

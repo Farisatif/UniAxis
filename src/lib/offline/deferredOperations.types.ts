@@ -1,17 +1,14 @@
-export type UserRole = 'student' | 'instructor' | 'admin';
+export type UserRole = "student" | "instructor" | "admin";
 
-export type DeferrableOperationType =
-  | 'attendance.record'
-  | 'request.submit'
-  | 'note.upsert';
+export type DeferrableOperationType = "attendance.record" | "request.submit" | "note.upsert";
 
 export type SensitiveBlockedOperationType =
-  | 'grade.publish'
-  | 'official_result.publish'
-  | 'schedule.final_approve'
-  | 'financial.transaction'
-  | 'auth.password_change'
-  | 'role.grant';
+  | "grade.publish"
+  | "official_result.publish"
+  | "schedule.final_approve"
+  | "financial.transaction"
+  | "auth.password_change"
+  | "role.grant";
 
 export interface OperationPolicy {
   type: DeferrableOperationType;
@@ -40,7 +37,7 @@ export interface DeferredOperationRecord {
   targetLabel: string;
   payload: Record<string, unknown>;
   createdAt: string;
-  status: 'pending';
+  status: "pending";
 }
 
 export interface SafeDeferredOperationSummary {
@@ -50,12 +47,12 @@ export interface SafeDeferredOperationSummary {
   targetLabel: string;
   actorRole: UserRole;
   createdAt: string;
-  status: 'pending';
+  status: "pending";
 }
 
 export interface QueueAlert {
   id: string;
-  level: 'error' | 'warning' | 'info';
+  level: "error" | "warning" | "info";
   code: string;
   message: string;
   timestamp: string;

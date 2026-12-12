@@ -33,18 +33,18 @@ curl http://localhost:3000/api/health
 
 ## بنية المجلدات
 
-| المجلد | المحتوى |
-|---|---|
-| `src/app/` | مسارات Next.js (Routes): الصفحات ومسارات API (`src/app/api/health/route.ts`) |
-| `src/controllers/` | المتحكمات (Controllers): تحويل الطلبات إلى خدمات دون منطق عمل |
-| `src/services/` | الخدمات (Services): منطق العمل |
-| `src/models/` | نماذج البيانات (Models): الأنواع والعقود |
-| `src/middlewares/` | الوسائط (Middlewares): وسائط الطلبات (التسجيل وغيره) |
-| `src/middleware.ts` | وسيط Next.js العام (يطبَّق على ‎/api/*‎) |
-| `src/lib/supabase/` | عملاء Supabase (متصفح وخادم) |
-| `src/lib/env.ts` | قراءة الإعدادات العامة والتحقق منها |
-| `supabase/` | إعدادات Supabase المحلية وموضع Edge Functions |
-| `src/services/*.test.ts` | اختبارات الوحدات |
+| المجلد                   | المحتوى                                                                      |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| `src/app/`               | مسارات Next.js (Routes): الصفحات ومسارات API (`src/app/api/health/route.ts`) |
+| `src/controllers/`       | المتحكمات (Controllers): تحويل الطلبات إلى خدمات دون منطق عمل                |
+| `src/services/`          | الخدمات (Services): منطق العمل                                               |
+| `src/models/`            | نماذج البيانات (Models): الأنواع والعقود                                     |
+| `src/middlewares/`       | الوسائط (Middlewares): وسائط الطلبات (التسجيل وغيره)                         |
+| `src/middleware.ts`      | وسيط Next.js العام (يطبَّق على ‎/api/*‎)                                       |
+| `src/lib/supabase/`      | عملاء Supabase (متصفح وخادم)                                                 |
+| `src/lib/env.ts`         | قراءة الإعدادات العامة والتحقق منها                                          |
+| `supabase/`              | إعدادات Supabase المحلية وموضع Edge Functions                                |
+| `src/services/*.test.ts` | اختبارات الوحدات                                                             |
 
 التسمية موحدة: ملفات kebab-case، ومجلدات بصيغة الجمع للمجموعات، والاستيراد عبر الاسم المستعار ‎@/*‎
 المعرّف في `tsconfig.json`.
@@ -54,17 +54,19 @@ curl http://localhost:3000/api/health
 الإصدارات المثبتة فعلًا (من `package-lock.json`):
 
 <!-- VERSIONS -->
-| التقنية | الإصدار |
-|---|---|
-| Node.js | 22.23.4 |
-| Next.js | 15.5.29 |
-| React | 19.3.1 |
-| TypeScript | 5.9.3 |
+
+| التقنية                 | الإصدار |
+| ----------------------- | ------- |
+| Node.js                 | 22.23.4 |
+| Next.js                 | 15.5.29 |
+| React                   | 19.3.1  |
+| TypeScript              | 5.9.3   |
 | ‎@supabase/supabase-js‎ | 2.120.0 |
-| ‎@supabase/ssr‎ | 0.5.2 |
-| ESLint | 9.39.5 |
-| Prettier | 3.10.2 |
-| Vitest | 2.1.9 |
+| ‎@supabase/ssr‎         | 0.5.2   |
+| ESLint                  | 9.39.5  |
+| Prettier                | 3.10.2  |
+| Vitest                  | 2.1.9   |
+
 <!-- /VERSIONS -->
 
 > تُثبَّت الإصدارات والأدوات النهائية في «وثيقة البيئة التقنية» (مهمة «إعداد بيئة الخادم»،
@@ -75,6 +77,7 @@ curl http://localhost:3000/api/health
 نُفّذ على بيئة نظيفة (تثبيت جديد ثم بناء ثم إقلاع ثم طلب تجريبي) بتاريخ 2026-12-04:
 
 <!-- VERIFICATION -->
+
 - `npm install` (Node 22.23.4 / npm 10.9.9): نجح — 5 حزم أُضيفت في إعادة التثبيت الأخيرة (التثبيت الأول كامل).
 - `npx tsc --noEmit`: نظيف — بلا أخطاء.
 - `npm test` (Vitest 2.1.9): ملف واحد ناجح، اختبار واحد ناجح (خدمة فحص السلامة).
@@ -82,6 +85,7 @@ curl http://localhost:3000/api/health
 - إقلاع `npm start` على المنفذ 3100 والطلب `GET /api/health`: استجاب خلال ثانية واحدة
   `{"service":"uniaxis-backend","status":"ok","timestamp":"2026-12-03T21:31:51.893Z","version":"0.1.0"}`
   والصفحة الجذرية `/` استجابت 200.
+
 <!-- /VERIFICATION -->
 
 ## ملاحظات مفتوحة

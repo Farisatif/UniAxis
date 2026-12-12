@@ -40,9 +40,7 @@ interface MockQueryBuilder {
   eq: (column: string, value: unknown) => MockQueryBuilder;
   in: (column: string, values: unknown[]) => MockQueryBuilder;
   maybeSingle: () => Promise<{ data: Row | null; error: null }>;
-  insert: (
-    row: Row | Row[],
-  ) => Promise<{ data: null; error: { message: string } | null }>;
+  insert: (row: Row | Row[]) => Promise<{ data: null; error: { message: string } | null }>;
   then: (resolve: (value: { data: Row[]; error: null }) => void) => void;
 }
 
@@ -138,12 +136,8 @@ beforeEach(async () => {
         password_hash: activeHash,
       },
     ],
-    user_roles: [
-      { user_id: "user-active-1", role_id: "role-1", scope_id: null },
-    ],
-    roles: [
-      { id: "role-1", name: "test_role", description: "دور اختبار" },
-    ],
+    user_roles: [{ user_id: "user-active-1", role_id: "role-1", scope_id: null }],
+    roles: [{ id: "role-1", name: "test_role", description: "دور اختبار" }],
     user_departments: [
       {
         user_id: "user-active-1",
@@ -151,9 +145,7 @@ beforeEach(async () => {
         membership_status: "active",
       },
     ],
-    academic_departments: [
-      { id: "dept-1", code: "TEST", name: "قسم الاختبار", status: "active" },
-    ],
+    academic_departments: [{ id: "dept-1", code: "TEST", name: "قسم الاختبار", status: "active" }],
     auditLogs: [],
     insertError: null,
   };
@@ -206,9 +198,7 @@ describe("POST /api/auth/login", () => {
     expect(res.status).toBe(401);
     expect(json.error.code).toBe("INVALID_CREDENTIALS");
     expect(json.error.httpStatus).toBe(401);
-    expect(json.error.message).toBe(
-      "بيانات الدخول غير صحيحة. تحقق من البيانات وحاول مرة أخرى.",
-    );
+    expect(json.error.message).toBe("بيانات الدخول غير صحيحة. تحقق من البيانات وحاول مرة أخرى.");
     expect(JSON.stringify(json)).not.toContain("wrong-password-9");
 
     expect(db.auditLogs.length).toBe(1);
@@ -261,9 +251,7 @@ describe("POST /api/auth/login", () => {
       expect(json.error.message).toBe("هذا الحساب معطّل. تواصل مع الإدارة.");
     }
     expect(db.auditLogs.length).toBe(6);
-    expect(
-      db.auditLogs.every((row) => row.result === "FAILED"),
-    ).toBe(true);
+    expect(db.auditLogs.every((row) => row.result === "FAILED")).toBe(true);
   });
 
   it("5. حقل ناقص: 422 VALIDATION_FAILED مع details لكل حقل", async () => {
@@ -276,9 +264,7 @@ describe("POST /api/auth/login", () => {
       { field: "password", code: "REQUIRED", message: "كلمة المرور مطلوبة." },
     ]);
 
-    const emailOnlyRes = await callLogin(
-      buildLoginRequest({ email: ACTIVE_EMAIL }),
-    );
+    const emailOnlyRes = await callLogin(buildLoginRequest({ email: ACTIVE_EMAIL }));
     const emailOnlyJson = await emailOnlyRes.json();
     expect(emailOnlyRes.status).toBe(422);
     expect(emailOnlyJson.error.details).toEqual([
@@ -314,9 +300,7 @@ describe("POST /api/auth/login", () => {
     expect(limitedRes.status).toBe(429);
     expect(limitedJson.error.code).toBe("RATE_LIMITED");
     expect(limitedJson.error.httpStatus).toBe(429);
-    expect(limitedJson.error.message).toBe(
-      "كثرت المحاولات. انتظر قليلاً ثم أعد المحاولة.",
-    );
+    expect(limitedJson.error.message).toBe("كثرت المحاولات. انتظر قليلاً ثم أعد المحاولة.");
 
     vi.advanceTimersByTime(15 * 60 * 1000 + 1000);
     const afterUnlockRes = await callLogin(
@@ -332,9 +316,7 @@ describe("POST /api/auth/login", () => {
     const loginJson = await loginRes.json();
     expect(loginRes.status).toBe(200);
 
-    const protectedRes = await logoutGET(
-      buildLogoutGetRequest(loginJson.token as string),
-    );
+    const protectedRes = await logoutGET(buildLogoutGetRequest(loginJson.token as string));
     const protectedJson = await protectedRes.json();
     expect(protectedRes.status).toBe(200);
     expect(protectedJson.authenticated).toBe(true);

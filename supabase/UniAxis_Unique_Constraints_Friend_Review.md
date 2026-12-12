@@ -12,16 +12,16 @@
 
 ## 1) جدول المقارنة
 
-| القيد (الأعمدة) | حزمتنا (الاسم) | حزمة الزميل (الاسم) | الحكم |
-|---|---|---|---|
-| external_identities (provider, external_subject) | uq_external_identities_provider_external_subject | uq_external_identities_provider_subject | متطابق في الأعمدة، الاسم مختلف |
-| poll_votes (poll_id, student_id) | uq_poll_votes_poll_id_student_id | uq_poll_votes_poll_student | متطابق في الأعمدة، الاسم مختلف |
-| attendance_records (session_id, student_id) | uq_attendance_records_session_id_student_id | uq_attendance_session_student | متطابق في الأعمدة، الاسم مختلف |
-| room_bookings — EXCLUDE | ex_room_bookings_no_overlap — بلا فلتر (كل الصفوف) | ex_room_bookings_no_overlap — بفلتر `WHERE (status = 'confirmed' AND room_id IS NOT NULL AND starts_at IS NOT NULL AND ends_at IS NOT NULL)` | **نفس الاسم، تعريف مختلف — تعارض** |
-| sync_operations (client_operation_id) | uq_sync_operations_client_operation_id — موجود | غير موجود؛ التقرير §4 يصرّح بعدم إضافته | **مفقود عند الزميل رغم أنه من الأربعة المسماة من المدير (SRS §5.3.7)** |
-| academic_departments (code) | uq_academic_departments_code — موجود | غير موجود؛ التقرير §4 يصرّح بعدم إضافته | **مفقود عند الزميل رغم قرار المدير (الرمز فقط، §6 D8)** |
-| users (email) | غير موجود (بانتظار فارس — سياسة الهوية) | uq_users_email — موجود | **إضافة غير معتمدة عند الزميل** |
-| student_enrollments (student_id, section_id) | غير موجود (بانتظار سياسة إعادة التسجيل D-11) | uq_student_enrollments_student_section — موجود | **إضافة غير معتمدة عند الزميل؛ وملف CSV نفسه يعترف أنه «ليس قاعدة إلزامية صريحة في المقتطف»** |
+| القيد (الأعمدة)                                  | حزمتنا (الاسم)                                     | حزمة الزميل (الاسم)                                                                                                                          | الحكم                                                                                         |
+| ------------------------------------------------ | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| external_identities (provider, external_subject) | uq_external_identities_provider_external_subject   | uq_external_identities_provider_subject                                                                                                      | متطابق في الأعمدة، الاسم مختلف                                                                |
+| poll_votes (poll_id, student_id)                 | uq_poll_votes_poll_id_student_id                   | uq_poll_votes_poll_student                                                                                                                   | متطابق في الأعمدة، الاسم مختلف                                                                |
+| attendance_records (session_id, student_id)      | uq_attendance_records_session_id_student_id        | uq_attendance_session_student                                                                                                                | متطابق في الأعمدة، الاسم مختلف                                                                |
+| room_bookings — EXCLUDE                          | ex_room_bookings_no_overlap — بلا فلتر (كل الصفوف) | ex_room_bookings_no_overlap — بفلتر `WHERE (status = 'confirmed' AND room_id IS NOT NULL AND starts_at IS NOT NULL AND ends_at IS NOT NULL)` | **نفس الاسم، تعريف مختلف — تعارض**                                                            |
+| sync_operations (client_operation_id)            | uq_sync_operations_client_operation_id — موجود     | غير موجود؛ التقرير §4 يصرّح بعدم إضافته                                                                                                       | **مفقود عند الزميل رغم أنه من الأربعة المسماة من المدير (SRS §5.3.7)**                        |
+| academic_departments (code)                      | uq_academic_departments_code — موجود               | غير موجود؛ التقرير §4 يصرّح بعدم إضافته                                                                                                       | **مفقود عند الزميل رغم قرار المدير (الرمز فقط، §6 D8)**                                       |
+| users (email)                                    | غير موجود (بانتظار فارس — سياسة الهوية)            | uq_users_email — موجود                                                                                                                       | **إضافة غير معتمدة عند الزميل**                                                               |
+| student_enrollments (student_id, section_id)     | غير موجود (بانتظار سياسة إعادة التسجيل D-11)       | uq_student_enrollments_student_section — موجود                                                                                               | **إضافة غير معتمدة عند الزميل؛ وملف CSV نفسه يعترف أنه «ليس قاعدة إلزامية صريحة في المقتطف»** |
 
 ## 2) ملاحظات على ملفات الزميل
 

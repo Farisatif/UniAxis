@@ -29,13 +29,13 @@ function makeRequest<T>(executor: () => T, tx?: Record<string, unknown>): IDBReq
   queueMicrotask(() => {
     try {
       req.result = executor();
-      if (typeof req.onsuccess === 'function') {
+      if (typeof req.onsuccess === "function") {
         (req.onsuccess as (ev: unknown) => void)({ target: req });
       }
     } catch (e) {
       req.error = e;
       if (tx) tx.error = e;
-      if (typeof req.onerror === 'function') {
+      if (typeof req.onerror === "function") {
         (req.onerror as (ev: unknown) => void)({ target: req });
       }
     }
@@ -76,7 +76,7 @@ export function installMockIndexedDb(): void {
           },
           createObjectStore(storeName: string, opts?: { keyPath?: string }) {
             const schema: StoreSchema = {
-              keyPath: opts?.keyPath ?? 'id',
+              keyPath: opts?.keyPath ?? "id",
               records: new Map(),
               indexes: new Map(),
             };
@@ -124,7 +124,7 @@ export function installMockIndexedDb(): void {
                       }
                       const key = String(val[schema.keyPath]);
                       if (schema.records.has(key)) {
-                        throw new Error('ConstraintError: Key already exists');
+                        throw new Error("ConstraintError: Key already exists");
                       }
                       for (const [, idx] of schema.indexes) {
                         if (idx.unique) {
@@ -148,7 +148,7 @@ export function installMockIndexedDb(): void {
                   },
                   getAll() {
                     return makeRequest(() =>
-                      Array.from(schema.records.values()).map((r) => structuredClone(r))
+                      Array.from(schema.records.values()).map((r) => structuredClone(r)),
                     );
                   },
                   delete(key: string) {
@@ -168,9 +168,9 @@ export function installMockIndexedDb(): void {
             };
 
             setTimeout(() => {
-              if (tx.error && typeof tx.onerror === 'function') {
+              if (tx.error && typeof tx.onerror === "function") {
                 (tx.onerror as (ev: unknown) => void)({ target: tx });
-              } else if (typeof tx.oncomplete === 'function') {
+              } else if (typeof tx.oncomplete === "function") {
                 (tx.oncomplete as (ev: unknown) => void)({ target: tx });
               }
             }, 0);
@@ -185,7 +185,7 @@ export function installMockIndexedDb(): void {
         openReq.result = dbApi;
         if (oldVersion < version) {
           entry.version = version;
-          if (typeof openReq.onupgradeneeded === 'function') {
+          if (typeof openReq.onupgradeneeded === "function") {
             (openReq.onupgradeneeded as (ev: unknown) => void)({
               oldVersion,
               newVersion: version,
@@ -193,7 +193,7 @@ export function installMockIndexedDb(): void {
             });
           }
         }
-        if (typeof openReq.onsuccess === 'function') {
+        if (typeof openReq.onsuccess === "function") {
           (openReq.onsuccess as (ev: unknown) => void)({ target: openReq });
         }
       });
@@ -206,7 +206,7 @@ export function installMockIndexedDb(): void {
     },
   };
 
-  Object.defineProperty(globalThis, 'indexedDB', {
+  Object.defineProperty(globalThis, "indexedDB", {
     value: factory,
     configurable: true,
     writable: true,

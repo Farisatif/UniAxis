@@ -102,7 +102,10 @@ export function inspectTabletLayoutSource(rootDir = process.cwd()) {
   return {
     hasIntermediateBreakpointGrid:
       dashboardSrc.includes("sm:grid-cols-2") && dashboardSrc.includes("lg:grid-cols-4"),
-    hasCenteredContainerMaxWidth: (dashboardSrc.includes("mx-auto") || dashboardSrc.includes("max-w-") || dashboardSrc.includes("p-6")),
+    hasCenteredContainerMaxWidth:
+      dashboardSrc.includes("mx-auto") ||
+      dashboardSrc.includes("max-w-") ||
+      dashboardSrc.includes("p-6"),
     hasRtlSupport: layoutSrc.includes('dir="rtl"') && dashboardSrc.includes('dir="rtl"'),
   };
 }

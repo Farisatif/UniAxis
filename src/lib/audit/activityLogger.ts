@@ -23,8 +23,7 @@ const globalForAudit = globalThis as unknown as {
 };
 
 const activityLogs =
-  globalForAudit.__uniaxisActivityLogs ??
-  (globalForAudit.__uniaxisActivityLogs = []);
+  globalForAudit.__uniaxisActivityLogs ?? (globalForAudit.__uniaxisActivityLogs = []);
 
 export function logLogoutEvent({
   userId,
@@ -34,9 +33,7 @@ export function logLogoutEvent({
 }: LogoutEventInput): ActivityLogEntry {
   const now = Date.now();
   const durationMs =
-    typeof loginTimestamp === "number" && loginTimestamp <= now
-      ? now - loginTimestamp
-      : null;
+    typeof loginTimestamp === "number" && loginTimestamp <= now ? now - loginTimestamp : null;
 
   const entry: ActivityLogEntry = {
     eventId: `evt_${crypto.randomUUID()}`,

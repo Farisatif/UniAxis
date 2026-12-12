@@ -29,24 +29,24 @@
 
 ### الفحوص الـ16 المسجَّلة (كلها PASS)
 
-| الاختبار | القيد | النتيجة |
-|---|---|---|
-| T1 — رفض الهوية الخارجية المكررة | uq_external_identities_provider_external_subject | PASS |
-| T1 — قبول نفس المزوّد بموضوع مختلف | uq_external_identities_provider_external_subject | PASS |
-| T1 — قبول نفس الموضوع بمزوّد مختلف | uq_external_identities_provider_external_subject | PASS |
-| T2 — رفض التصويت المكرر | uq_poll_votes_poll_id_student_id | PASS |
-| T2 — قبول نفس التصويت بطالب مختلف | uq_poll_votes_poll_id_student_id | PASS |
-| T2 — قبول نفس الطالب بتصويت مختلف | uq_poll_votes_poll_id_student_id | PASS |
-| T3 — رفض معرّف عملية المزامنة المكرر | uq_sync_operations_client_operation_id | PASS |
-| T3 — قبول معرّف عملية مختلف | uq_sync_operations_client_operation_id | PASS |
-| T4 — رفض رمز القسم المكرر | uq_academic_departments_code | PASS |
-| T4 — قبول رمز قسم مختلف | uq_academic_departments_code | PASS |
-| T5 — رفض سجل الحضور المكرر | uq_attendance_records_session_id_student_id | PASS |
-| T5 — قبول نفس الجلسة بطالب مختلف | uq_attendance_records_session_id_student_id | PASS |
-| T5 — قبول نفس الطالب بجلسة مختلفة | uq_attendance_records_session_id_student_id | PASS |
-| T6 — رفض الحجز المتداخل | ex_room_bookings_no_overlap | PASS |
-| T6 — قبول الحجز الملاصق (11:00–12:00 بعد 10:00–11:00) | ex_room_bookings_no_overlap | PASS |
-| T6 — قبول نفس الوقت بقاعة مختلفة | ex_room_bookings_no_overlap | PASS |
+| الاختبار                                              | القيد                                            | النتيجة |
+| ----------------------------------------------------- | ------------------------------------------------ | ------- |
+| T1 — رفض الهوية الخارجية المكررة                      | uq_external_identities_provider_external_subject | PASS    |
+| T1 — قبول نفس المزوّد بموضوع مختلف                     | uq_external_identities_provider_external_subject | PASS    |
+| T1 — قبول نفس الموضوع بمزوّد مختلف                     | uq_external_identities_provider_external_subject | PASS    |
+| T2 — رفض التصويت المكرر                               | uq_poll_votes_poll_id_student_id                 | PASS    |
+| T2 — قبول نفس التصويت بطالب مختلف                     | uq_poll_votes_poll_id_student_id                 | PASS    |
+| T2 — قبول نفس الطالب بتصويت مختلف                     | uq_poll_votes_poll_id_student_id                 | PASS    |
+| T3 — رفض معرّف عملية المزامنة المكرر                   | uq_sync_operations_client_operation_id           | PASS    |
+| T3 — قبول معرّف عملية مختلف                            | uq_sync_operations_client_operation_id           | PASS    |
+| T4 — رفض رمز القسم المكرر                             | uq_academic_departments_code                     | PASS    |
+| T4 — قبول رمز قسم مختلف                               | uq_academic_departments_code                     | PASS    |
+| T5 — رفض سجل الحضور المكرر                            | uq_attendance_records_session_id_student_id      | PASS    |
+| T5 — قبول نفس الجلسة بطالب مختلف                      | uq_attendance_records_session_id_student_id      | PASS    |
+| T5 — قبول نفس الطالب بجلسة مختلفة                     | uq_attendance_records_session_id_student_id      | PASS    |
+| T6 — رفض الحجز المتداخل                               | ex_room_bookings_no_overlap                      | PASS    |
+| T6 — قبول الحجز الملاصق (11:00–12:00 بعد 10:00–11:00) | ex_room_bookings_no_overlap                      | PASS    |
+| T6 — قبول نفس الوقت بقاعة مختلفة                      | ex_room_bookings_no_overlap                      | PASS    |
 
 ### صفوف NOTE الستة (سلوك NULL موثَّق — ليست فشلاً)
 

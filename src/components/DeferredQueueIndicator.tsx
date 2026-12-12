@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { getSession } from '@/lib/auth/session';
+import React, { useCallback, useEffect, useState } from "react";
+import { getSession } from "@/lib/auth/session";
 import {
   dismissQueueAlert,
   getQueueAlerts,
@@ -9,11 +9,11 @@ import {
   removePendingOperation,
   subscribeQueueState,
   toSafeOperationSummary,
-} from '@/lib/offline/deferredQueue';
+} from "@/lib/offline/deferredQueue";
 import type {
   QueueAlert,
   SafeDeferredOperationSummary,
-} from '@/lib/offline/deferredOperations.types';
+} from "@/lib/offline/deferredOperations.types";
 
 export function DeferredQueueIndicator() {
   const [items, setItems] = useState<SafeDeferredOperationSummary[]>([]);
@@ -35,13 +35,13 @@ export function DeferredQueueIndicator() {
   }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === "undefined") return;
     setIsOnline(navigator.onLine);
 
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
 
     void refresh();
     const unsub = subscribeQueueState(() => {
@@ -49,8 +49,8 @@ export function DeferredQueueIndicator() {
     });
 
     return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
       unsub();
     };
   }, [refresh]);
@@ -58,16 +58,14 @@ export function DeferredQueueIndicator() {
   const handleCancelOperation = async (clientOperationId: string) => {
     setActionError(null);
     const session = getSession();
-    const requesterId = session?.user?.id ?? 'demo-user';
+    const requesterId = session?.user?.id ?? "demo-user";
     try {
       await removePendingOperation(clientOperationId, {
         requesterId,
         confirmed: true,
       });
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'تعذّر إلغاء العملية المؤجلة.'
-      );
+      setActionError(err instanceof Error ? err.message : "تعذّر إلغاء العملية المؤجلة.");
     }
   };
 
@@ -76,16 +74,16 @@ export function DeferredQueueIndicator() {
       <span
         className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border ${
           isOnline
-            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-            : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+            : "border-amber-500/40 bg-amber-500/15 text-amber-300"
         }`}
       >
         <span
           className={`h-2 w-2 rounded-full ${
-            isOnline ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+            isOnline ? "bg-emerald-400" : "bg-amber-400 animate-pulse"
           }`}
         />
-        {isOnline ? 'متصل' : 'وضع عدم الاتصال'}
+        {isOnline ? "متصل" : "وضع عدم الاتصال"}
       </span>
 
       <button
@@ -98,9 +96,7 @@ export function DeferredQueueIndicator() {
         <span
           data-testid="deferred-queue-count"
           className={`inline-flex min-w-[1.35rem] items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-bold ${
-            items.length > 0
-              ? 'bg-amber-500 text-slate-950'
-              : 'bg-slate-700 text-slate-200'
+            items.length > 0 ? "bg-amber-500 text-slate-950" : "bg-slate-700 text-slate-200"
           }`}
         >
           {items.length}
@@ -152,9 +148,7 @@ export function DeferredQueueIndicator() {
                   className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-blue-300">
-                      {op.typeLabelAr}
-                    </span>
+                    <span className="font-semibold text-blue-300">{op.typeLabelAr}</span>
                     <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
                       معلقة
                     </span>
@@ -162,10 +156,10 @@ export function DeferredQueueIndicator() {
                   <p className="mt-1 text-slate-200">{op.targetLabel}</p>
                   <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
                     <span>
-                      {new Date(op.createdAt).toLocaleTimeString('ar-YE', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit',
+                      {new Date(op.createdAt).toLocaleTimeString("ar-YE", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        second: "2-digit",
                       })}
                     </span>
                     <button

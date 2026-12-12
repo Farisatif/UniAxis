@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  isTokenRevoked,
-  revokeCurrentSession,
-  verifyAuthToken,
-} from "@/lib/auth/sessionStore";
+import { isTokenRevoked, revokeCurrentSession, verifyAuthToken } from "@/lib/auth/sessionStore";
 import { logLogoutEvent } from "@/lib/audit/activityLogger";
 
 function extractBearerToken(request: NextRequest): string | null {
@@ -19,9 +15,10 @@ function unauthorizedResponse(): NextResponse {
   return NextResponse.json(
     {
       success: false,
-      message: "\u063a\u064a\u0631 \u0645\u0635\u0631\u062d \u0628\u0627\u0644\u0648\u0635\u0648\u0644",
+      message:
+        "\u063a\u064a\u0631 \u0645\u0635\u0631\u062d \u0628\u0627\u0644\u0648\u0635\u0648\u0644",
     },
-    { status: 401 }
+    { status: 401 },
   );
 }
 
@@ -42,7 +39,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       userId: verified.payload.sub,
       sessionId: verified.payload.sid,
     },
-    { status: 200 }
+    { status: 200 },
   );
 }
 
@@ -101,8 +98,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   return NextResponse.json(
     {
       success: true,
-      message: "\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062e\u0631\u0648\u062c \u0628\u0646\u062c\u0627\u062d",
+      message:
+        "\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062e\u0631\u0648\u062c \u0628\u0646\u062c\u0627\u062d",
     },
-    { status: 200 }
+    { status: 200 },
   );
 }

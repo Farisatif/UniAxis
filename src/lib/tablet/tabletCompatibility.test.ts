@@ -1,11 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import {
-  TABLET_ISSUES,
-  inspectTabletLayoutSource,
-  loadTabletReport,
-} from "./tabletCompatibility";
+import { TABLET_ISSUES, inspectTabletLayoutSource, loadTabletReport } from "./tabletCompatibility";
 
 describe("فحص توافق الأجهزة اللوحية (8 و10 و11 بوصة) في الاتجاهين عبر Playwright", () => {
   it("1. يتحقق من قياس الأحجام اللوحية الثلاثة (8 و10 و11 بوصة) في الوضعين العمودي والأفقي ووجود اللقطات الست", () => {

@@ -4,12 +4,7 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { getAuthSecret } from "@/lib/env";
 import { verifyPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/sessionStore";
-import {
-  isLocked,
-  normalizeEmail,
-  recordFailure,
-  resetAttempts,
-} from "@/lib/auth/rateLimit";
+import { isLocked, normalizeEmail, recordFailure, resetAttempts } from "@/lib/auth/rateLimit";
 import {
   accountDisabled,
   internalError,
@@ -123,9 +118,7 @@ async function fetchRolesAndDepartments(userId: string): Promise<{
   if (roleLinksError) {
     throw internalError(undefined, roleLinksError);
   }
-  const roleIds = ((roleLinks ?? []) as Array<{ role_id: string }>).map(
-    (link) => link.role_id,
-  );
+  const roleIds = ((roleLinks ?? []) as Array<{ role_id: string }>).map((link) => link.role_id);
   let roles: NamedLink[] = [];
   if (roleIds.length > 0) {
     const { data: roleRows, error: rolesError } = await supabase
@@ -148,9 +141,9 @@ async function fetchRolesAndDepartments(userId: string): Promise<{
   if (departmentLinksError) {
     throw internalError(undefined, departmentLinksError);
   }
-  const departmentIds = (
-    (departmentLinks ?? []) as Array<{ department_id: string }>
-  ).map((link) => link.department_id);
+  const departmentIds = ((departmentLinks ?? []) as Array<{ department_id: string }>).map(
+    (link) => link.department_id,
+  );
   let departments: NamedLink[] = [];
   if (departmentIds.length > 0) {
     const { data: departmentRows, error: departmentsError } = await supabase
@@ -176,12 +169,8 @@ async function loginHandler(request: NextRequest): Promise<Response> {
   // التحقق من الحقول مبكرًا → 422 مع details لكل حقل.
   const details: ValidationDetail[] = [];
   const isRecord = typeof body === "object" && body !== null && !Array.isArray(body);
-  const rawEmail = isRecord
-    ? (body as Record<string, unknown>).email
-    : undefined;
-  const rawPassword = isRecord
-    ? (body as Record<string, unknown>).password
-    : undefined;
+  const rawEmail = isRecord ? (body as Record<string, unknown>).email : undefined;
+  const rawPassword = isRecord ? (body as Record<string, unknown>).password : undefined;
   const emailText = typeof rawEmail === "string" ? rawEmail.trim() : "";
   const passwordText = typeof rawPassword === "string" ? rawPassword : "";
   if (!emailText) {

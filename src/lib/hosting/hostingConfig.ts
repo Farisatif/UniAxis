@@ -129,9 +129,9 @@ export const ACCEPTANCE_CRITERIA_MATRIX: AcceptanceItemStatus[] = [
     status: "COMPLETED_IN_REPO",
     whatWasDoneAr:
       "تم كتابة قواعد التحديث التلقائي (unattended-upgrades)، وتعطيل root وكلمات المرور، وتفعيل مفاتيح SSH فقط، وضبط UFW (فتح 22 و80 فقط)، وقالب الأسرار الخارجي.",
-    whatWasNotDoneAr:
-      "لم تُطبّق القواعد على مضيف بعيد حي لعدم توفر خادم مُشترى بعد.",
-    subsequentNamedTaskAr: "مهمة «نشر التطبيق (Application Deployment)» عند تشغيل provision-production.sh على الخادم المعتمد",
+    whatWasNotDoneAr: "لم تُطبّق القواعد على مضيف بعيد حي لعدم توفر خادم مُشترى بعد.",
+    subsequentNamedTaskAr:
+      "مهمة «نشر التطبيق (Application Deployment)» عند تشغيل provision-production.sh على الخادم المعتمد",
     evidencePath: "infra/hosting/provision-production.sh",
   },
   {
@@ -140,9 +140,9 @@ export const ACCEPTANCE_CRITERIA_MATRIX: AcceptanceItemStatus[] = [
     status: "COMPLETED_IN_REPO",
     whatWasDoneAr:
       "تم إعداد Nginx على المنفذ 80 بحد رفع 25MB وحد ذاكرة Node 4096MB واختبار استجابة نقطة /_hosting_ready حيّاً عبر خادم HTTP محلي.",
-    whatWasNotDoneAr:
-      "لم يُربط نطاق عام أو شهادة HTTPS/SSL (المنفذ 443 مغلق عمداً في هذه المرحلة).",
-    subsequentNamedTaskAr: "مهمة «إعداد النطاق (Domain & SSL Setup)» — مسؤولة عن ربط النطاق وإصدار شهادات HTTPS/SSL",
+    whatWasNotDoneAr: "لم يُربط نطاق عام أو شهادة HTTPS/SSL (المنفذ 443 مغلق عمداً في هذه المرحلة).",
+    subsequentNamedTaskAr:
+      "مهمة «إعداد النطاق (Domain & SSL Setup)» — مسؤولة عن ربط النطاق وإصدار شهادات HTTPS/SSL",
     evidencePath: "infra/hosting/nginx-uniaxis.conf",
   },
   {
@@ -153,7 +153,8 @@ export const ACCEPTANCE_CRITERIA_MATRIX: AcceptanceItemStatus[] = [
       "تم توفير نقطة فحص الجاهزية الأولية /_hosting_ready في Nginx وسياسة إعادة التشغيل التلقائي في systemd.",
     whatWasNotDoneAr:
       "لم يُعدّ نظام نسخ احتياطي آلي (مستثنى صراحةً في §6: «لا يُطلب إعداد نسخ احتياطي للبيئة في هذه المرحلة») ولم تُنشأ لوحة مراقبة وتنبيهات حية.",
-    subsequentNamedTaskAr: "مهمة «إعداد النسخ الاحتياطي والاستعادة (Backup & Recovery)» ومهمة «المراقبة والتسجيل الإنتاجي (Production Monitoring)»",
+    subsequentNamedTaskAr:
+      "مهمة «إعداد النسخ الاحتياطي والاستعادة (Backup & Recovery)» ومهمة «المراقبة والتسجيل الإنتاجي (Production Monitoring)»",
     evidencePath: "infra/hosting/uniaxis-web.service",
   },
   {
@@ -162,9 +163,9 @@ export const ACCEPTANCE_CRITERIA_MATRIX: AcceptanceItemStatus[] = [
     status: "PENDING_NAMED_TASK",
     whatWasDoneAr:
       "تم تجهيز قالب متغيرات البيئة (secrets-vault.template.env) وخدمة التشغيل دون نشر الكود أو تهيئة القاعدة.",
-    whatWasNotDoneAr:
-      "لم يُنشر التطبيق ولم تُنشأ قاعدة البيانات التزاماً بحدود النطاق (§2 و §6).",
-    subsequentNamedTaskAr: "مهمة «إعداد قاعدة البيانات (Database Setup)» ومهمة «نشر التطبيق (Application Deployment)»",
+    whatWasNotDoneAr: "لم يُنشر التطبيق ولم تُنشأ قاعدة البيانات التزاماً بحدود النطاق (§2 و §6).",
+    subsequentNamedTaskAr:
+      "مهمة «إعداد قاعدة البيانات (Database Setup)» ومهمة «نشر التطبيق (Application Deployment)»",
     evidencePath: "infra/hosting/secrets-vault.template.env",
   },
 ];
@@ -208,7 +209,8 @@ export const ADMIN_ACCESS_REGISTRY: AdminAccessEntry[] = [
     authMethod: "SSH_KEY_ONLY",
     passwordLoginDisabled: true,
     sudoPrivileges: "مقيّد بصلاحيات الإدارة وتحديثات الأمان",
-    secretStorageLocation: "External Secrets Vault (vault://uniaxis/production/hosting-access) + /etc/uniaxis/secrets.env (chmod 600)",
+    secretStorageLocation:
+      "External Secrets Vault (vault://uniaxis/production/hosting-access) + /etc/uniaxis/secrets.env (chmod 600)",
   },
   {
     accountName: "uniaxis-deploy",
