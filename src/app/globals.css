@@ -1,0 +1,14 @@
+/*
+ * طبقة التنسيق العالمية — Tailwind CSS v4.
+ * أُضيفت في موجة إصلاح المدير 2026-12-13: قبلها كانت فئات Tailwind في
+ * الصفحات أسماء ميتة بلا أي CSS، فتُرسم اللوحة نصًا عاريًا.
+ */
+@import "tailwindcss";
+
+@theme {
+  --font-sans: system-ui, "Segoe UI", Tahoma, Arial, sans-serif;
+}
+
+html {
+  font-family: var(--font-sans);
+}

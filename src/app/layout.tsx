@@ -1,16 +1,22 @@
 import { NavbarLogout } from "../components/NavbarLogout";
 import type { Metadata } from "next";
+import "./globals.css";
 
 export const metadata: Metadata = {
   description: "مشروع الخادم لنظام UniAxis — التأسيس الأول",
   title: "UniAxis Backend",
-  
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ar" dir="rtl">
-      <head><link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" /></head><body><NavbarLogout />{children}</body>
+      <head>
+        <link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" />
+      </head>
+      <body>
+        <NavbarLogout />
+        {children}
+      </body>
     </html>
   );
 }
