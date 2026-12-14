@@ -68,9 +68,7 @@ export function inspectRlsSql(repoRoot: string = process.cwd()): RlsAuditSummary
       "courses",
       "rooms",
     ].filter((t) => sql.includes(`'${t}'`)),
-    missingSecretaryAndInstructorPolicies: sql.includes(
-      "سياسات السكرتارية والمشرف ورئيس القسم لم تُكتب",
-    ),
+    missingSecretaryAndInstructorPolicies: sql.includes("PK-01"),
   };
 }
 
