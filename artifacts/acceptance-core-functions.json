@@ -1,0 +1,436 @@
+{
+  "executedAt": "2026-12-14T19:17:02.623Z",
+  "command": "node scripts/acceptance-core-functions.mjs",
+  "baseCommit": "0b08cb4",
+  "baseUrl": "http://127.0.0.1:3098",
+  "environmentAr": "بناء إنتاج محلي (next start) على 127.0.0.1:3098 — ليس رابط الإنتاج المنشور (غير متوفر في المستودع)",
+  "credentialsProvided": false,
+  "rulesAr": "قواعد المدير المؤقتة 14 ديسمبر 2026: لا نجاح دون تجربة فعلية؛ ولا نتائج مخترعة؛ وما لا يمكن الوصول إليه أو لم يُنفَّذ يُوثَّق «غير متاح/محجوب» مع السبب وخطوات إعادة الإنتاج؛ ولا إصلاح ضمن هذه المهمة؛ وبيانات اختبار فقط.",
+  "prerequisites": [
+    {
+      "id": "home",
+      "nameAr": "الصفحة الرئيسة (/)",
+      "checkAr": "GET / يعيد 200",
+      "status": "PASS",
+      "httpStatus": 200,
+      "reasonAr": "الصفحة ترد 200",
+      "reproduction": [
+        "شغّل بناء الإنتاج ثم السكربت: npm run build && node scripts/acceptance-core-functions.mjs (الخادم على المنفذ 3098).",
+        "GET http://127.0.0.1:3098/ ← المرصود HTTP 200."
+      ]
+    },
+    {
+      "id": "health",
+      "nameAr": "فحص الصحة (/api/health)",
+      "checkAr": "GET /api/health يعيد 200",
+      "status": "PASS",
+      "httpStatus": 200,
+      "reasonAr": "الواجهة ترد 200",
+      "reproduction": [
+        "شغّل بناء الإنتاج ثم السكربت: npm run build && node scripts/acceptance-core-functions.mjs (الخادم على المنفذ 3098).",
+        "GET http://127.0.0.1:3098/api/health ← المرصود HTTP 200."
+      ]
+    },
+    {
+      "id": "login",
+      "nameAr": "تسجيل الدخول (/login)",
+      "checkAr": "دخول فعلي ببيانات اعتماد اختبار ثم توجيه إلى /dashboard",
+      "status": "BLOCKED",
+      "httpStatus": null,
+      "reasonAr": "no test credentials provided via env",
+      "reproduction": [
+        "عيّن بيانات اعتماد اختبار عبر متغيري البيئة فقط: TEST_LOGIN_EMAIL وTEST_LOGIN_PASSWORD (لا تُكتب في أي ملف).",
+        "ثم أعد تشغيل السكربت: node scripts/acceptance-core-functions.mjs"
+      ]
+    },
+    {
+      "id": "dashboard",
+      "nameAr": "لوحة التحكم بعد الدخول (/dashboard)",
+      "checkAr": "GET /dashboard بعد دخول ناجح يعيد 200",
+      "status": "BLOCKED",
+      "httpStatus": null,
+      "reasonAr": "يعتمد على دخول ناجح — لا توجد جلسة",
+      "reproduction": [
+        "عيّن بيانات اعتماد اختبار عبر متغيري البيئة فقط: TEST_LOGIN_EMAIL وTEST_LOGIN_PASSWORD (لا تُكتب في أي ملف).",
+        "ثم أعد تشغيل السكربت: node scripts/acceptance-core-functions.mjs"
+      ]
+    },
+    {
+      "id": "logout",
+      "nameAr": "تسجيل الخروج (POST /api/auth/logout)",
+      "checkAr": "إلغاء الجلسة بالرمز الصادر يعيد 200",
+      "status": "BLOCKED",
+      "httpStatus": null,
+      "reasonAr": "يعتمد على دخول ناجح — لا توجد جلسة",
+      "reproduction": [
+        "عيّن بيانات اعتماد اختبار عبر متغيري البيئة فقط: TEST_LOGIN_EMAIL وTEST_LOGIN_PASSWORD (لا تُكتب في أي ملف).",
+        "ثم أعد تشغيل السكربت: node scripts/acceptance-core-functions.mjs"
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "id": "student-registration",
+      "nameAr": "تسجيل طالب",
+      "taskRef": "3.1 — تسجيل طالب",
+      "status": "UNAVAILABLE",
+      "reasonAr": "لا توجد واجهة تسجيل؛ توجد لوحة طالب للعرض فقط (/student) ببيانات من /api/student/dashboard (تتطلب رمز دخول)",
+      "probes": [
+        {
+          "kind": "page",
+          "route": "/students",
+          "url": "http://127.0.0.1:3098/students",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "api",
+          "route": "/api/students",
+          "url": "http://127.0.0.1:3098/api/students",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        }
+      ],
+      "related": [
+        {
+          "kind": "page",
+          "route": "/student",
+          "noteAr": "لوحة الطالب للعرض فقط — ليست واجهة تسجيل",
+          "url": "http://127.0.0.1:3098/student",
+          "method": "GET",
+          "httpStatus": 200,
+          "error": null,
+          "status": "PRESENT_UNTESTED",
+          "reasonAr": "المسار موجود ويرد 200 لكنه ليس واجهة تسجيل"
+        },
+        {
+          "kind": "api",
+          "route": "/api/student/dashboard",
+          "noteAr": "بيانات لوحة الطالب — تتطلب رمز دخول",
+          "url": "http://127.0.0.1:3098/api/student/dashboard",
+          "method": "GET",
+          "httpStatus": 401,
+          "error": null,
+          "status": "PRESENT_TOKEN_GATED",
+          "reasonAr": "الواجهة موجودة وتتطلب رمز دخول (401 دون رمز)"
+        }
+      ],
+      "reproduction": [
+        "شغّل بناء الإنتاج ثم السكربت: npm run build && node scripts/acceptance-core-functions.mjs (الخادم على المنفذ 3098).",
+        "GET http://127.0.0.1:3098/students ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/api/students ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/student ← المرصود HTTP 200.",
+        "GET http://127.0.0.1:3098/api/student/dashboard ← المرصود HTTP 401."
+      ]
+    },
+    {
+      "id": "schedules-lectures",
+      "nameAr": "إدارة الجداول والمحاضرات",
+      "taskRef": "3.1 — إدارة الجداول والمحاضرات",
+      "status": "UNAVAILABLE",
+      "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4",
+      "probes": [
+        {
+          "kind": "page",
+          "route": "/schedules",
+          "url": "http://127.0.0.1:3098/schedules",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "page",
+          "route": "/lectures",
+          "url": "http://127.0.0.1:3098/lectures",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "api",
+          "route": "/api/schedules",
+          "url": "http://127.0.0.1:3098/api/schedules",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "api",
+          "route": "/api/lectures",
+          "url": "http://127.0.0.1:3098/api/lectures",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        }
+      ],
+      "related": [],
+      "reproduction": [
+        "شغّل بناء الإنتاج ثم السكربت: npm run build && node scripts/acceptance-core-functions.mjs (الخادم على المنفذ 3098).",
+        "GET http://127.0.0.1:3098/schedules ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/lectures ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/api/schedules ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/api/lectures ← المرصود HTTP 404."
+      ]
+    },
+    {
+      "id": "attendance",
+      "nameAr": "تسجيل الحضور",
+      "taskRef": "3.1 — تسجيل الحضور",
+      "status": "UNAVAILABLE",
+      "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4",
+      "probes": [
+        {
+          "kind": "page",
+          "route": "/attendance",
+          "url": "http://127.0.0.1:3098/attendance",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "api",
+          "route": "/api/attendance",
+          "url": "http://127.0.0.1:3098/api/attendance",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        }
+      ],
+      "related": [],
+      "reproduction": [
+        "شغّل بناء الإنتاج ثم السكربت: npm run build && node scripts/acceptance-core-functions.mjs (الخادم على المنفذ 3098).",
+        "GET http://127.0.0.1:3098/attendance ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/api/attendance ← المرصود HTTP 404."
+      ]
+    },
+    {
+      "id": "exams-grades",
+      "nameAr": "إنشاء اختبار وإدخال نتيجة",
+      "taskRef": "3.1 — إنشاء اختبار وإدخال نتيجة",
+      "status": "UNAVAILABLE",
+      "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4",
+      "probes": [
+        {
+          "kind": "page",
+          "route": "/exams",
+          "url": "http://127.0.0.1:3098/exams",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "page",
+          "route": "/grades",
+          "url": "http://127.0.0.1:3098/grades",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "api",
+          "route": "/api/exams",
+          "url": "http://127.0.0.1:3098/api/exams",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "api",
+          "route": "/api/grades",
+          "url": "http://127.0.0.1:3098/api/grades",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        }
+      ],
+      "related": [],
+      "reproduction": [
+        "شغّل بناء الإنتاج ثم السكربت: npm run build && node scripts/acceptance-core-functions.mjs (الخادم على المنفذ 3098).",
+        "GET http://127.0.0.1:3098/exams ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/grades ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/api/exams ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/api/grades ← المرصود HTTP 404."
+      ]
+    },
+    {
+      "id": "polls",
+      "nameAr": "فتح تصويت والمشاركة فيه",
+      "taskRef": "3.1 — فتح تصويت والمشاركة فيه",
+      "status": "UNAVAILABLE",
+      "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4",
+      "probes": [
+        {
+          "kind": "page",
+          "route": "/polls",
+          "url": "http://127.0.0.1:3098/polls",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "api",
+          "route": "/api/polls",
+          "url": "http://127.0.0.1:3098/api/polls",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        }
+      ],
+      "related": [],
+      "reproduction": [
+        "شغّل بناء الإنتاج ثم السكربت: npm run build && node scripts/acceptance-core-functions.mjs (الخادم على المنفذ 3098).",
+        "GET http://127.0.0.1:3098/polls ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/api/polls ← المرصود HTTP 404."
+      ]
+    },
+    {
+      "id": "requests",
+      "nameAr": "تقديم طلب واعتماده",
+      "taskRef": "3.1 — تقديم طلب واعتماده",
+      "status": "UNAVAILABLE",
+      "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4",
+      "probes": [
+        {
+          "kind": "page",
+          "route": "/requests",
+          "url": "http://127.0.0.1:3098/requests",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "api",
+          "route": "/api/requests",
+          "url": "http://127.0.0.1:3098/api/requests",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        }
+      ],
+      "related": [],
+      "reproduction": [
+        "شغّل بناء الإنتاج ثم السكربت: npm run build && node scripts/acceptance-core-functions.mjs (الخادم على المنفذ 3098).",
+        "GET http://127.0.0.1:3098/requests ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/api/requests ← المرصود HTTP 404."
+      ]
+    },
+    {
+      "id": "reports",
+      "nameAr": "إصدار تقرير",
+      "taskRef": "3.1 — إصدار تقرير",
+      "status": "UNAVAILABLE",
+      "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4",
+      "probes": [
+        {
+          "kind": "page",
+          "route": "/reports",
+          "url": "http://127.0.0.1:3098/reports",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "api",
+          "route": "/api/reports",
+          "url": "http://127.0.0.1:3098/api/reports",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        }
+      ],
+      "related": [],
+      "reproduction": [
+        "شغّل بناء الإنتاج ثم السكربت: npm run build && node scripts/acceptance-core-functions.mjs (الخادم على المنفذ 3098).",
+        "GET http://127.0.0.1:3098/reports ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/api/reports ← المرصود HTTP 404."
+      ]
+    },
+    {
+      "id": "notifications",
+      "nameAr": "وصول إشعار",
+      "taskRef": "3.1 — وصول إشعار",
+      "status": "UNAVAILABLE",
+      "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4",
+      "probes": [
+        {
+          "kind": "page",
+          "route": "/notifications",
+          "url": "http://127.0.0.1:3098/notifications",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        },
+        {
+          "kind": "api",
+          "route": "/api/notifications",
+          "url": "http://127.0.0.1:3098/api/notifications",
+          "method": "GET",
+          "httpStatus": 404,
+          "error": null,
+          "status": "UNAVAILABLE",
+          "reasonAr": "لا يوجد مسار/واجهة في الفرع الرئيسي عند الالتزام 0b08cb4"
+        }
+      ],
+      "related": [],
+      "reproduction": [
+        "شغّل بناء الإنتاج ثم السكربت: npm run build && node scripts/acceptance-core-functions.mjs (الخادم على المنفذ 3098).",
+        "GET http://127.0.0.1:3098/notifications ← المرصود HTTP 404.",
+        "GET http://127.0.0.1:3098/api/notifications ← المرصود HTTP 404."
+      ]
+    }
+  ],
+  "summary": {
+    "prerequisites": {
+      "PASS": 2,
+      "BLOCKED": 3
+    },
+    "functions": {
+      "UNAVAILABLE": 8
+    },
+    "totalFunctions": 8
+  },
+  "testData": {
+    "createdAr": "لا — لا توجد وظيفة تُنشئ بها بيانات اختبار",
+    "cleanupAr": "لا يلزم تنظيف بعد الجولة إلا تسجيل الخروج، وينفذه السكربت نفسه عند نجاح الدخول (يلغي الجلسة)."
+  }
+}
