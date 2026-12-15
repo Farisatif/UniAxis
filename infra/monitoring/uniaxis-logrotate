@@ -1,0 +1,12 @@
+# تدوير سجلات UniAxis (§3.1): يومي، 14 نسخة، ضغط، حذف الأقدم —
+# يمنع امتلاء التخزين بسبب السجلات. يُنسخ إلى /etc/logrotate.d/uniaxis
+/var/log/uniaxis/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    maxsize 50M
+}

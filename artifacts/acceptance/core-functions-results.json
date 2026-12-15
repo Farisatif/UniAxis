@@ -1,0 +1,215 @@
+{
+  "runAt": "2026-12-15T22:38:36.038Z",
+  "baseUrl": "http://localhost:3097",
+  "preflight": [
+    {
+      "id": "P-1",
+      "name": "الصفحة الرئيسة /",
+      "method": "GET",
+      "path": "/",
+      "status": 200,
+      "verdict": "passed",
+      "sample": "<!DOCTYPE html><!--8EkXHbq39XFE421nxRTCc--><html lang=\"ar\" dir=\"rtl\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-sca"
+    },
+    {
+      "id": "P-2",
+      "name": "فحص الصحة /api/health",
+      "method": "GET",
+      "path": "/api/health",
+      "status": 200,
+      "verdict": "passed",
+      "sample": "{\"service\":\"uniaxis-backend\",\"status\":\"ok\",\"timestamp\":\"2026-12-15T22:38:36.099Z\",\"version\":\"0.1.0\"}"
+    },
+    {
+      "id": "P-3",
+      "name": "صفحة تسجيل الدخول /login",
+      "method": "GET",
+      "path": "/login",
+      "status": 200,
+      "verdict": "passed",
+      "sample": "<!DOCTYPE html><!--8EkXHbq39XFE421nxRTCc--><html lang=\"ar\" dir=\"rtl\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-sca"
+    },
+    {
+      "id": "P-4",
+      "name": "لوحة التحكم /dashboard",
+      "method": "GET",
+      "path": "/dashboard",
+      "status": 200,
+      "verdict": "passed",
+      "sample": "<!DOCTYPE html><!--8EkXHbq39XFE421nxRTCc--><html lang=\"ar\" dir=\"rtl\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-sca"
+    },
+    {
+      "id": "P-5",
+      "name": "لوحة الطالب /student",
+      "method": "GET",
+      "path": "/student",
+      "status": 200,
+      "verdict": "passed",
+      "sample": "<!DOCTYPE html><!--8EkXHbq39XFE421nxRTCc--><html lang=\"ar\" dir=\"rtl\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-sca"
+    },
+    {
+      "id": "P-6",
+      "name": "دخول ببيانات اختبار خاطئة يُرفض 4xx لا 5xx",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "status": 500,
+      "verdict": "failed",
+      "sample": "{\"success\":false,\"error\":{\"code\":\"INTERNAL_ERROR\",\"httpStatus\":500,\"message\":\"حدث خطأ غير متوقع. حاول لاحقاً، وتواصل مع الدعم إذا تكرر.\"},\"requestId\":\"req_40015"
+    },
+    {
+      "id": "P-7",
+      "name": "تسجيل الخروج /api/auth/logout",
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "status": 401,
+      "verdict": "passed",
+      "sample": "{\"success\":false,\"message\":\"غير مصرح بالوصول\"}"
+    }
+  ],
+  "functions": [
+    {
+      "id": "F-1",
+      "name": "تسجيل طالب",
+      "verdict": "unavailable",
+      "reason": "لا مسار أو واجهة لهذه الوظيفة في البناء الحالي (404 على كل المحاولات)",
+      "attempts": [
+        {
+          "method": "POST",
+          "path": "/api/students",
+          "status": 404
+        },
+        {
+          "method": "GET",
+          "path": "/api/students",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "id": "F-2",
+      "name": "إدارة الجداول والمحاضرات",
+      "verdict": "unavailable",
+      "reason": "لا مسار أو واجهة لهذه الوظيفة في البناء الحالي (404 على كل المحاولات)",
+      "attempts": [
+        {
+          "method": "GET",
+          "path": "/api/schedules",
+          "status": 404
+        },
+        {
+          "method": "GET",
+          "path": "/api/lectures",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "id": "F-3",
+      "name": "تسجيل الحضور",
+      "verdict": "unavailable",
+      "reason": "لا مسار أو واجهة لهذه الوظيفة في البناء الحالي (404 على كل المحاولات)",
+      "attempts": [
+        {
+          "method": "POST",
+          "path": "/api/attendance",
+          "status": 404
+        },
+        {
+          "method": "GET",
+          "path": "/api/attendance",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "id": "F-4",
+      "name": "إنشاء اختبار وإدخال نتيجة",
+      "verdict": "unavailable",
+      "reason": "لا مسار أو واجهة لهذه الوظيفة في البناء الحالي (404 على كل المحاولات)",
+      "attempts": [
+        {
+          "method": "POST",
+          "path": "/api/exams",
+          "status": 404
+        },
+        {
+          "method": "GET",
+          "path": "/api/exams",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "id": "F-5",
+      "name": "فتح تصويت والمشاركة فيه",
+      "verdict": "unavailable",
+      "reason": "لا مسار أو واجهة لهذه الوظيفة في البناء الحالي (404 على كل المحاولات)",
+      "attempts": [
+        {
+          "method": "POST",
+          "path": "/api/polls",
+          "status": 404
+        },
+        {
+          "method": "GET",
+          "path": "/api/polls",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "id": "F-6",
+      "name": "تقديم طلب واعتماده",
+      "verdict": "unavailable",
+      "reason": "لا مسار أو واجهة لهذه الوظيفة في البناء الحالي (404 على كل المحاولات)",
+      "attempts": [
+        {
+          "method": "POST",
+          "path": "/api/requests",
+          "status": 404
+        },
+        {
+          "method": "GET",
+          "path": "/api/requests",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "id": "F-7",
+      "name": "إصدار تقرير",
+      "verdict": "unavailable",
+      "reason": "لا مسار أو واجهة لهذه الوظيفة في البناء الحالي (404 على كل المحاولات)",
+      "attempts": [
+        {
+          "method": "GET",
+          "path": "/api/reports",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "id": "F-8",
+      "name": "وصول إشعار",
+      "verdict": "unavailable",
+      "reason": "لا مسار أو واجهة لهذه الوظيفة في البناء الحالي (404 على كل المحاولات)",
+      "attempts": [
+        {
+          "method": "GET",
+          "path": "/api/notifications",
+          "status": 404
+        }
+      ]
+    }
+  ],
+  "counts": {
+    "passed": 0,
+    "failed": 0,
+    "unavailable": 8,
+    "blocked": 0
+  },
+  "preflightCounts": {
+    "passed": 6,
+    "other": 1
+  }
+}

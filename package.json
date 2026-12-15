@@ -33,12 +33,15 @@
     "format:check": "prettier --check .",
     "lint": "next lint",
     "start": "next start",
-    "test": "vitest run",
+    "test": "vitest run && node --test scripts/monitoring/monitor-core.test.mjs",
     "test:watch": "vitest",
     "test:mobile": "node scripts/mobile-playwright-audit.mjs",
     "test:tablet": "node scripts/tablet-playwright-audit.mjs",
     "test:desktop": "node scripts/desktop-playwright-audit.mjs",
-    "test:hosting": "node scripts/verify-hosting-readiness.mjs"
+    "test:hosting": "node scripts/verify-hosting-readiness.mjs",
+    "monitor:errors": "node scripts/monitoring/error-monitor.mjs",
+    "monitor:summary": "node scripts/monitoring/daily-summary.mjs",
+    "test:acceptance": "node scripts/acceptance/core-functions.mjs"
   },
   "version": "0.1.0"
 }

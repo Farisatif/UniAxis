@@ -18,6 +18,12 @@ export function getAdminClient(): SupabaseClient {
   const { supabaseUrl } = getPublicEnv();
   cachedClient = createClient(supabaseUrl, getServiceRoleKey(), {
     auth: { autoRefreshToken: false, persistSession: false },
+    // مهلة صلبة لكل طلب: بلا مهلة يعلّق تسجيل الدخول بلا نهاية عند
+    // تعذر الوصول إلى Supabase (رُصد في جولة قبول 11.3.4: >45 ثانية).
+    global: {
+      fetch: (input, init) =>
+        fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(4_000) }),
+    },
   });
   return cachedClient;
 }

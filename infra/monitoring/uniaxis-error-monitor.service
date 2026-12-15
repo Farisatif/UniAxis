@@ -1,0 +1,9 @@
+[Unit]
+Description=UniAxis error monitoring check
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/uniaxis
+EnvironmentFile=/opt/uniaxis/monitoring.env
+ExecStart=/usr/bin/node scripts/monitoring/error-monitor.mjs
