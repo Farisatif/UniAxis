@@ -1,0 +1,9 @@
+[Unit]
+Description=UniAxis operational incident triage (معالجة مشكلات التشغيل)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/uniaxis
+EnvironmentFile=/opt/uniaxis/operations.env
+ExecStart=/usr/bin/node scripts/operations/incident-handler.mjs triage --register artifacts/monitoring/error-register.jsonl --out artifacts/operations

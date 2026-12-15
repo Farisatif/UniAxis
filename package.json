@@ -33,7 +33,7 @@
     "format:check": "prettier --check .",
     "lint": "next lint",
     "start": "next start",
-    "test": "vitest run && node --test scripts/monitoring/monitor-core.test.mjs",
+    "test": "vitest run && node --test scripts/monitoring/monitor-core.test.mjs scripts/operations/incident-core.test.mjs",
     "test:watch": "vitest",
     "test:mobile": "node scripts/mobile-playwright-audit.mjs",
     "test:tablet": "node scripts/tablet-playwright-audit.mjs",

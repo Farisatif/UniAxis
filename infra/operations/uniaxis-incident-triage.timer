@@ -1,0 +1,10 @@
+[Unit]
+Description=Run UniAxis incident triage every 15 minutes during initial operation
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+Unit=uniaxis-incident-triage.service
+
+[Install]
+WantedBy=timers.target
