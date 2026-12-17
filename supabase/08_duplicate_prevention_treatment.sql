@@ -63,15 +63,15 @@ UNION ALL
 SELECT 'users.email', email
 FROM public.users WHERE email <> btrim(email) OR email <> lower(email)
 UNION ALL
-SELECT 'absence_excuses.status', status
-FROM public.absence_excuses WHERE status <> btrim(status) OR status <> lower(status)
+SELECT 'absence_excuses.status', status::text
+FROM public.absence_excuses WHERE status::text <> btrim(status::text) OR status::text <> lower(status::text)
 UNION ALL
-SELECT 'attendance_appeals.status', status
-FROM public.attendance_appeals WHERE status <> btrim(status) OR status <> lower(status);
+SELECT 'attendance_appeals.status', status::text
+FROM public.attendance_appeals WHERE status::text <> btrim(status::text) OR status::text <> lower(status::text);
 
 -- أنواع الطلبات وحالات الكيانات كما هي حياً (مصدر الحقيقة الواحد)
-SELECT 'absence_excuses.status' AS col, status AS val, count(*) AS n
+SELECT 'absence_excuses.status' AS col, status::text AS val, count(*) AS n
 FROM public.absence_excuses GROUP BY status
 UNION ALL
-SELECT 'attendance_appeals.status', status, count(*)
+SELECT 'attendance_appeals.status', status::text, count(*)
 FROM public.attendance_appeals GROUP BY status;
