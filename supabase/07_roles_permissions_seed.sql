@@ -46,7 +46,10 @@ ON CONFLICT (id) DO NOTHING;
 
 -- إصلاح تكرار code: حذف أي صف صلاحية مكرر الكود مع إبقاء الأقدم معرّفاً
 -- (لا قيد فرادة على code حياً؛ روابط role_permissions تُحذف بالتتالي CASCADE
--- ثم تُعاد تعبئتها في القسم 2 أدناه)
+-- روابط الصف المكرر تُحذف أولاً ثم تُعاد تعبئتها في القسم 2 أدناه)
+DELETE FROM public.role_permissions rp
+USING public.permissions p, public.permissions q
+WHERE rp.permission_id = p.id AND p.code = q.code AND p.id > q.id;
 DELETE FROM public.permissions p
 USING public.permissions q
 WHERE p.code = q.code AND p.id > q.id;
