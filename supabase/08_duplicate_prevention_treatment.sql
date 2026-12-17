@@ -38,8 +38,8 @@ UNION ALL
 SELECT 'academic_departments.code', lower(btrim(code)), count(*)
 FROM public.academic_departments GROUP BY lower(btrim(code)) HAVING count(*) > 1
 UNION ALL
-SELECT 'courses.code', lower(btrim(code)), count(*)
-FROM public.courses GROUP BY lower(btrim(code)) HAVING count(*) > 1
+SELECT 'courses.course_code', lower(btrim(course_code)), count(*)
+FROM public.courses GROUP BY lower(btrim(course_code)) HAVING count(*) > 1
 UNION ALL
 SELECT 'roles.name', lower(btrim(name)), count(*)
 FROM public.roles GROUP BY lower(btrim(name)) HAVING count(*) > 1

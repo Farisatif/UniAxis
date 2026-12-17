@@ -42,7 +42,7 @@ INSERT INTO public.permissions (id, code, description) VALUES
   ('10000000-0000-0000-0000-000000000130', 'sync.view',          'عرض المزامنة'),
   ('10000000-0000-0000-0000-000000000131', 'sync.self',          'مزامنة البيانات الذاتية'),
   ('10000000-0000-0000-0000-000000000132', 'excuses.view',       'عرض الأعذار')
-ON CONFLICT (code) DO NOTHING;
+ON CONFLICT (id) DO NOTHING;
 
 -- 2) ربط الصلاحيات بالأدوار وفق المصفوفة المعتمدة
 -- admin: كل الصلاحيات
