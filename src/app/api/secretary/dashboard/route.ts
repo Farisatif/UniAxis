@@ -1,0 +1,129 @@
+import { NextRequest, NextResponse } from "next/server";
+import { isTokenRevoked, verifyAuthToken } from "@/lib/auth/sessionStore";
+import { getAdminClient } from "@/lib/supabase/admin";
+import {
+  computeSecretaryDashboard,
+  roleMayAccessSecretaryDashboard,
+  type Row,
+} from "@/lib/secretary/dashboard";
+
+/**
+ * GET /api/secretary/dashboard — بيانات لوحة السكرتارية الحقيقية
+ * (مهمة «لوحة السكرتارية»، تنفيذ إداري 2026-12-17).
+ *
+ * نفس نمط لوحة الطالب: رمز دخول حقيقي ← هوية ← استعلامات Supabase
+ * خادمية (service_role؛ RLS يحمي الوصول المباشر). الفرق: بوابة دور —
+ * السكرتارية مدمجة في supervisor وفق بذرة الأدوار المعتمدة
+ * (supabase/07_roles_permissions_seed.sql)، فيُتحقق من أدوار المستخدم
+ * عبر user_roles ← roles قبل أي بيانات تشغيلية، والرفض مغلق (403)
+ * عند غياب الدور أو تعذّر التحقق منه.
+ *
+ * كل قسم يُستعلم مستقلًا: فشل قسم يعيده null مع حالة مسمّاة في
+ * sections، ولا يُسقط اللوحة ولا يُختلق رقم.
+ */
+
+function extractBearerToken(request: NextRequest): string | null {
+  const authHeader = request.headers.get("authorization");
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+  const token = authHeader.slice(7).trim();
+  return token.length > 0 ? token : null;
+}
+
+async function fetchRows(
+  supabase: ReturnType<typeof getAdminClient>,
+  table: string,
+): Promise<Row[] | null> {
+  try {
+    const { data, error } = await supabase.from(table).select("*");
+    if (error) return null;
+    return (data ?? []) as Row[];
+  } catch {
+    return null;
+  }
+}
+
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const token = extractBearerToken(request);
+  if (!token) {
+    return NextResponse.json({ success: false, message: "غير مصرح بالوصول" }, { status: 401 });
+  }
+  const verified = verifyAuthToken(token);
+  if (!verified.valid || !verified.payload || isTokenRevoked(token)) {
+    return NextResponse.json({ success: false, message: "غير مصرح بالوصول" }, { status: 401 });
+  }
+  const userId = verified.payload.sub;
+
+  let supabase: ReturnType<typeof getAdminClient>;
+  try {
+    supabase = getAdminClient();
+  } catch {
+    return NextResponse.json(
+      { success: false, message: "تعذّر التحقق من الدور — قاعدة البيانات غير متاحة" },
+      { status: 403 },
+    );
+  }
+
+  // بوابة الدور: user_roles ← roles (نفس طريق مسار الدخول).
+  let roleNames: string[] = [];
+  try {
+    const links = await supabase.from("user_roles").select("*").eq("user_id", userId);
+    if (links.error) throw links.error;
+    const roleIds = ((links.data ?? []) as Row[])
+      .map((row) => row.role_id)
+      .filter((value): value is string => typeof value === "string");
+    if (roleIds.length > 0) {
+      const roles = await supabase.from("roles").select("*").in("id", roleIds);
+      if (roles.error) throw roles.error;
+      roleNames = ((roles.data ?? []) as Row[])
+        .map((row) => row.name)
+        .filter((value): value is string => typeof value === "string");
+    }
+  } catch {
+    return NextResponse.json({ success: false, message: "تعذّر التحقق من الدور" }, { status: 403 });
+  }
+  if (!roleMayAccessSecretaryDashboard(roleNames)) {
+    return NextResponse.json(
+      { success: false, message: "لوحة السكرتارية للمشرف ومدير النظام فقط" },
+      { status: 403 },
+    );
+  }
+
+  const [
+    absenceExcuses,
+    attendanceAppeals,
+    lectures,
+    attendanceSessions,
+    courseSections,
+    courses,
+    rooms,
+    academicTerms,
+    students,
+    instructors,
+  ] = await Promise.all([
+    fetchRows(supabase, "absence_excuses"),
+    fetchRows(supabase, "attendance_appeals"),
+    fetchRows(supabase, "lectures"),
+    fetchRows(supabase, "attendance_sessions"),
+    fetchRows(supabase, "course_sections"),
+    fetchRows(supabase, "courses"),
+    fetchRows(supabase, "rooms"),
+    fetchRows(supabase, "academic_terms"),
+    fetchRows(supabase, "students"),
+    fetchRows(supabase, "instructors"),
+  ]);
+
+  const dashboard = computeSecretaryDashboard({
+    absenceExcuses,
+    attendanceAppeals,
+    lectures,
+    attendanceSessions,
+    courseSections,
+    courses,
+    rooms,
+    academicTerms,
+    studentsCount: students === null ? null : students.length,
+    instructorsCount: instructors === null ? null : instructors.length,
+  });
+
+  return NextResponse.json({ success: true, roles: roleNames, ...dashboard }, { status: 200 });
+}
