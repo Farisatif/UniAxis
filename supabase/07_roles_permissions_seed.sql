@@ -44,6 +44,22 @@ INSERT INTO public.permissions (id, code, description) VALUES
   ('10000000-0000-0000-0000-000000000132', 'excuses.view',       'عرض الأعذار')
 ON CONFLICT (id) DO NOTHING;
 
+-- إصلاح تكرار code: حذف أي صف صلاحية مكرر الكود مع إبقاء الأقدم معرّفاً
+-- (لا قيد فرادة على code حياً؛ روابط role_permissions تُحذف بالتتالي CASCADE
+-- ثم تُعاد تعبئتها في القسم 2 أدناه)
+DELETE FROM public.permissions p
+USING public.permissions q
+WHERE p.code = q.code AND p.id > q.id;
+
+-- إكمال أي صلاحية غائبة بالكود مهما كان معرّفها القائم
+INSERT INTO public.permissions (code, description)
+SELECT v.code, v.description FROM (VALUES
+  ('attendance.manage','إدارة الحضور'),
+  ('grades.manage','إدارة الدرجات'),
+  ('audit.view','عرض سجلات التدقيق')
+) AS v(code, description)
+WHERE NOT EXISTS (SELECT 1 FROM public.permissions p WHERE p.code = v.code);
+
 -- 2) ربط الصلاحيات بالأدوار وفق المصفوفة المعتمدة
 -- admin: كل الصلاحيات
 INSERT INTO public.role_permissions (role_id, permission_id)
