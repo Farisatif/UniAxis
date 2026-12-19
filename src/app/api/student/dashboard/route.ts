@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isTokenRevoked, verifyAuthToken } from "@/lib/auth/sessionStore";
+import type { SessionFailureCode } from "@/lib/auth/sessionService";
+import { getSessionService } from "@/lib/auth/supabaseSessionStore";
+import { accountDisabled, sessionExpired, unauthenticated } from "@/lib/errors/app-error";
+import { withErrorHandler } from "@/lib/errors/error-handler";
 import { getAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -34,8 +37,14 @@ function extractBearerToken(request: NextRequest): string | null {
   return token.length > 0 ? token : null;
 }
 
-function unauthorizedResponse(): NextResponse {
-  return NextResponse.json({ success: false, message: "غير مصرح بالوصول" }, { status: 401 });
+function throwForFailure(code: SessionFailureCode): never {
+  if (code === "SESSION_EXPIRED") {
+    throw sessionExpired();
+  }
+  if (code === "ACCOUNT_DISABLED") {
+    throw accountDisabled();
+  }
+  throw unauthenticated();
 }
 
 function pickString(row: Row, keys: string[]): string | null {
@@ -82,16 +91,19 @@ function lectureTimeLabel(row: Row): string | null {
   return startTime ?? endTime;
 }
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
+async function dashboardHandler(request: NextRequest): Promise<NextResponse> {
   const token = extractBearerToken(request);
   if (!token) {
-    return unauthorizedResponse();
+    throw unauthenticated();
   }
-  const verified = verifyAuthToken(token);
-  if (!verified.valid || !verified.payload || isTokenRevoked(token)) {
-    return unauthorizedResponse();
+  // التحقق من الجلسة في قاعدة البيانات (قرار المدير 19 ديسمبر 2026):
+  // المُبطلة UNAUTHENTICATED، والمنتهية SESSION_EXPIRED، والمعطّل
+  // ACCOUNT_DISABLED — وكل طلب مصادق يزلق نافذة الخمول.
+  const validation = await getSessionService().validateToken(token);
+  if (!validation.ok) {
+    throwForFailure(validation.code);
   }
-  const userId = verified.payload.sub;
+  const userId = validation.userId;
 
   const sections: Record<string, SectionState> = {
     profile: "unavailable",
@@ -291,3 +303,5 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     { status: 200 },
   );
 }
+
+export const GET = withErrorHandler(dashboardHandler);

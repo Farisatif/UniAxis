@@ -1,15 +1,17 @@
 import crypto from "crypto";
 
-export interface SessionRecord {
-  sessionId: string;
-  userId: string;
-  loginEventId: string | null;
-  tokenHash: string | null;
-  createdAt: number;
-  expiresAt: number;
-  active: boolean;
-  revokedAt?: number;
-}
+/**
+ * طبقة الرموز فقط — توقيع وتحقق وتجزئة (HMAC-SHA256، حمولة sub/sid/iat/exp).
+ *
+ * مخزن الجلسات نفسه انتقل إلى قاعدة البيانات (جدول user_sessions) بقرار
+ * المدير في 19 ديسمبر 2026: الإبطال يجب أن يبقى بعد إعادة التشغيل وينتشر
+ * بين نسخ الخادم، فلا ذاكرة عملية بعد اليوم. دورة حياة الجلسة كاملة في
+ * sessionService.ts؛ وهذا الملف لا يعرف إلا الرمز.
+ *
+ * مفتاح التوقيع من البيئة فقط — لا قيمة احتياطية مكتوبة أبدًا.
+ * غياب AUTH_SECRET فشل مغلق: التوقيع يرمي خطأ إعداد، والتحقق يرفض كل رمز.
+ * (أُزيلت القيمة الحرفية المنشورة في موجة إصلاح المدير 2026-12-13.)
+ */
 
 export interface TokenPayload {
   sub: string;
@@ -24,47 +26,6 @@ export interface VerifiedTokenResult {
   payload?: TokenPayload;
 }
 
-export interface CreateSessionInput {
-  sessionId: string;
-  userId: string;
-  loginEventId?: string | null;
-  token?: string;
-  ttlMs?: number;
-}
-
-export interface RevokeSessionInput {
-  sessionId: string;
-  userId: string;
-  token: string;
-  tokenExpiresAt?: number;
-}
-
-export interface RevokeSessionResult {
-  ok: boolean;
-  reason?: "INVALID_TOKEN" | "SESSION_MISMATCH";
-  alreadyRevoked?: boolean;
-  expired?: boolean;
-  session?: SessionRecord | null;
-}
-
-const globalForAuth = globalThis as unknown as {
-  __uniaxisActiveSessions?: Map<string, SessionRecord>;
-  __uniaxisRevokedTokens?: Map<string, number>;
-};
-
-const activeSessions =
-  globalForAuth.__uniaxisActiveSessions ??
-  (globalForAuth.__uniaxisActiveSessions = new Map<string, SessionRecord>());
-
-const revokedTokens =
-  globalForAuth.__uniaxisRevokedTokens ??
-  (globalForAuth.__uniaxisRevokedTokens = new Map<string, number>());
-
-/**
- * مفتاح توقيع الرموز من البيئة فقط — لا قيمة احتياطية مكتوبة أبدًا.
- * غياب AUTH_SECRET فشل مغلق: التوقيع يرمي خطأ إعداد، والتحقق يرفض كل رمز.
- * (أُزيلت القيمة الحرفية المنشورة في موجة إصلاح المدير 2026-12-13.)
- */
 function getAuthSecret(): string {
   const secret = process.env.AUTH_SECRET ?? "";
   if (!secret) {
@@ -84,13 +45,18 @@ export function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
-function purgeExpiredRevocations(): void {
-  const now = Date.now();
-  for (const [hash, exp] of revokedTokens.entries()) {
-    if (exp <= now) {
-      revokedTokens.delete(hash);
-    }
-  }
+/**
+ * توقيع حمولة محددة حرفيًا. التوقيع حتمي: الحمولة نفسها تعطي الرمز نفسه
+ * دائمًا — وهو ما يجعل إعادة اشتقاق رمز جلسة قائمة من حقولها المخزنة
+ * (sub/sid/iat/exp) ممكنة دون تخزين الرمز الخام أبدًا (قرار المدير 8).
+ */
+export function signTokenPayload(payload: TokenPayload): string {
+  const encodedPayload = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const signature = crypto
+    .createHmac("sha256", getAuthSecret())
+    .update(encodedPayload)
+    .digest("base64url");
+  return `${encodedPayload}.${signature}`;
 }
 
 export function signAuthToken(params: { userId: string; sessionId: string; ttlMs?: number }): {
@@ -105,13 +71,8 @@ export function signAuthToken(params: { userId: string; sessionId: string; ttlMs
     iat: now,
     exp: now + ttlMs,
   };
-  const encodedPayload = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const signature = crypto
-    .createHmac("sha256", getAuthSecret())
-    .update(encodedPayload)
-    .digest("base64url");
   return {
-    token: `${encodedPayload}.${signature}`,
+    token: signTokenPayload(payload),
     expiresAt: payload.exp,
   };
 }
@@ -171,106 +132,4 @@ export function verifyAuthToken(token: string): VerifiedTokenResult {
   } catch {
     return { valid: false };
   }
-}
-
-export function createSession({
-  sessionId,
-  userId,
-  loginEventId = null,
-  token,
-  ttlMs = 3_600_000,
-}: CreateSessionInput): { session: SessionRecord; token: string } {
-  const now = Date.now();
-  const issued = token
-    ? { token, expiresAt: now + ttlMs }
-    : signAuthToken({ userId, sessionId, ttlMs });
-
-  const session: SessionRecord = {
-    sessionId,
-    userId,
-    loginEventId,
-    tokenHash: hashToken(issued.token),
-    createdAt: now,
-    expiresAt: issued.expiresAt,
-    active: true,
-  };
-
-  activeSessions.set(sessionId, session);
-  return { session, token: issued.token };
-}
-
-export function isTokenRevoked(token: string): boolean {
-  purgeExpiredRevocations();
-  return revokedTokens.has(hashToken(token));
-}
-
-export function isSessionValid(sessionId: string, token: string): boolean {
-  const verified = verifyAuthToken(token);
-  if (!verified.valid || !verified.payload) {
-    return false;
-  }
-  if (verified.payload.sid !== sessionId) {
-    return false;
-  }
-  if (isTokenRevoked(token)) {
-    return false;
-  }
-
-  const session = activeSessions.get(sessionId);
-  if (!session || !session.active || session.expiresAt <= Date.now()) {
-    return false;
-  }
-  if (session.userId !== verified.payload.sub) {
-    return false;
-  }
-  if (session.tokenHash && session.tokenHash !== hashToken(token)) {
-    return false;
-  }
-
-  return true;
-}
-
-export function revokeCurrentSession({
-  sessionId,
-  userId,
-  token,
-  tokenExpiresAt,
-}: RevokeSessionInput): RevokeSessionResult {
-  const verified = verifyAuthToken(token);
-  if (!verified.payload) {
-    return { ok: false, reason: "INVALID_TOKEN" };
-  }
-
-  if (verified.payload.sid !== sessionId || verified.payload.sub !== userId) {
-    return { ok: false, reason: "SESSION_MISMATCH" };
-  }
-
-  const tokenDigest = hashToken(token);
-  const session = activeSessions.get(sessionId) ?? null;
-
-  if (session) {
-    if (session.userId !== userId) {
-      return { ok: false, reason: "SESSION_MISMATCH" };
-    }
-    if (session.tokenHash && session.tokenHash !== tokenDigest) {
-      return { ok: false, reason: "SESSION_MISMATCH" };
-    }
-  }
-
-  const alreadyRevoked = isTokenRevoked(token) || (session !== null && !session.active);
-  const revocationExpiry = Math.max(verified.payload.exp, tokenExpiresAt ?? 0, Date.now() + 60_000);
-
-  revokedTokens.set(tokenDigest, revocationExpiry);
-
-  if (session && session.active) {
-    session.active = false;
-    session.revokedAt = Date.now();
-  }
-
-  return {
-    ok: true,
-    alreadyRevoked,
-    expired: Boolean(verified.expired),
-    session,
-  };
 }

@@ -13,7 +13,27 @@ import { hashPassword } from "../../../../lib/auth/password";
  */
 vi.mock("@/lib/supabase/admin", () => ({ getAdminClient: vi.fn() }));
 
+/**
+ * خدمة الجلسات في الاختبار: الخدمة الحقيقية بمخزن ذاكرة (قرار المدير
+ * 19 ديسمبر 2026 — الجلسات في قاعدة البيانات) — المسار ينشئ جلسة
+ * حقيقية في المخزن المُمثَّل، وGET الخروج يتحقق منها بالمخزن نفسه.
+ */
+const sessionTest = vi.hoisted(() => ({
+  service: null as unknown as SessionService,
+  audits: [] as SessionAuditEvent[],
+  db: null as FakeDb | null,
+}));
+vi.mock("@/lib/auth/supabaseSessionStore", () => ({
+  getSessionService: () => sessionTest.service,
+}));
+
 import { getAdminClient } from "@/lib/supabase/admin";
+import {
+  createMemorySessionStore,
+  createSessionService,
+  type SessionAuditEvent,
+  type SessionService,
+} from "@/lib/auth/sessionService";
 
 const mockedGetAdminClient = vi.mocked(getAdminClient);
 
@@ -86,10 +106,14 @@ function makeMockClient(db: FakeDb): SupabaseClient {
   return client as unknown as SupabaseClient;
 }
 
-function buildLoginRequest(body: unknown, rawBody?: string): NextRequest {
+function buildLoginRequest(
+  body: unknown,
+  rawBody?: string,
+  extraHeaders?: Record<string, string>,
+): NextRequest {
   return new NextRequest("http://localhost:3000/api/auth/login", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...(extraHeaders ?? {}) },
     body: rawBody ?? JSON.stringify(body),
   });
 }
@@ -150,6 +174,20 @@ beforeEach(async () => {
     insertError: null,
   };
   mockedGetAdminClient.mockReturnValue(makeMockClient(db));
+
+  sessionTest.db = db;
+  sessionTest.audits = [];
+  sessionTest.service = createSessionService({
+    store: createMemorySessionStore(),
+    readSettings: async () => ({ maxMinutes: 60, idleMinutes: 30 }),
+    writeAudit: async (event) => {
+      sessionTest.audits.push(event);
+    },
+    getAccountStatus: async (userId) => {
+      const found = sessionTest.db?.users.find((user) => user.id === userId);
+      return typeof found?.status === "string" ? found.status : null;
+    },
+  });
 });
 
 afterEach(() => {
@@ -316,7 +354,7 @@ describe("POST /api/auth/login", () => {
     const loginJson = await loginRes.json();
     expect(loginRes.status).toBe(200);
 
-    const protectedRes = await logoutGET(buildLogoutGetRequest(loginJson.token as string));
+    const protectedRes = await logoutGET(buildLogoutGetRequest(loginJson.token as string), EMPTY_CONTEXT);
     const protectedJson = await protectedRes.json();
     expect(protectedRes.status).toBe(200);
     expect(protectedJson.authenticated).toBe(true);
@@ -363,5 +401,23 @@ describe("POST /api/auth/login", () => {
     expect(res.status).toBe(500);
     expect(json.error.code).toBe("INTERNAL_ERROR");
     expect(db.auditLogs.length).toBe(0);
+  });
+
+  it("12. Idempotency-Key: تكرار إرسال الدخول بالمفتاح نفسه يعيد الجلسة والرمز نفسيهما (قرار المدير 10)", async () => {
+    const headers = { "idempotency-key": "login-attempt-xyz" };
+    const first = await callLogin(
+      buildLoginRequest({ email: ACTIVE_EMAIL, password: ACTIVE_PASSWORD }, undefined, headers),
+    );
+    const firstJson = await first.json();
+    const second = await callLogin(
+      buildLoginRequest({ email: ACTIVE_EMAIL, password: ACTIVE_PASSWORD }, undefined, headers),
+    );
+    const secondJson = await second.json();
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(secondJson.token).toBe(firstJson.token);
+    const sessions = await sessionTest.service.listActiveSessions("user-active-1");
+    expect(sessions.length).toBe(1);
   });
 });
