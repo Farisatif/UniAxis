@@ -28,8 +28,10 @@ function createQueryBuilder(table: string) {
     if (table === "users") return state.users as unknown as Record<string, unknown>[];
     if (table === "roles") return state.roles as unknown as Record<string, unknown>[];
     if (table === "user_roles") return state.userRoles as unknown as Record<string, unknown>[];
-    if (table === "user_departments") return state.userDepartments as unknown as Record<string, unknown>[];
-    if (table === "academic_departments") return state.departments as unknown as Record<string, unknown>[];
+    if (table === "user_departments")
+      return state.userDepartments as unknown as Record<string, unknown>[];
+    if (table === "academic_departments")
+      return state.departments as unknown as Record<string, unknown>[];
     if (table === "audit_logs") return state.auditLogs;
     return [];
   };
@@ -74,11 +76,20 @@ function createQueryBuilder(table: string) {
       return builder;
     },
     or(expr: string) {
-      const terms = expr.split(",").map((part) => {
-        const match = part.match(/^([a-z_]+)\.ilike\.%(.+)%$/i);
-        return match ? { col: match[1], q: match[2].toLowerCase() } : null;
-      }).filter(Boolean) as Array<{ col: string; q: string }>;
-      filters.push((r) => terms.some((t) => String(r[t.col] ?? "").toLowerCase().includes(t.q)));
+      const terms = expr
+        .split(",")
+        .map((part) => {
+          const match = part.match(/^([a-z_]+)\.ilike\.%(.+)%$/i);
+          return match ? { col: match[1], q: match[2].toLowerCase() } : null;
+        })
+        .filter(Boolean) as Array<{ col: string; q: string }>;
+      filters.push((r) =>
+        terms.some((t) =>
+          String(r[t.col] ?? "")
+            .toLowerCase()
+            .includes(t.q),
+        ),
+      );
       return builder;
     },
     order(col: string, opts?: { ascending?: boolean }) {
@@ -120,7 +131,9 @@ function createQueryBuilder(table: string) {
       const { data } = apply();
       return { data: data[0] ?? null, error: null };
     },
-    then(resolve: (value: { data: Record<string, unknown>[]; count: number; error: null }) => void) {
+    then(
+      resolve: (value: { data: Record<string, unknown>[]; count: number; error: null }) => void,
+    ) {
       if (operation === "insert" || operation === "update") {
         return resolve({ data: rows, count: rows.length, error: null });
       }
@@ -173,7 +186,9 @@ describe("user.service", () => {
     const stored = state.users[0];
     expect(stored.password_hash.startsWith("scrypt$")).toBe(true);
     expect(await verifyPassword("Password123!", stored.password_hash)).toBe(true);
-    expect(state.auditLogs.some((l) => l.action === "USER_CREATED" && l.actor_id === "admin-1")).toBe(true);
+    expect(
+      state.auditLogs.some((l) => l.action === "USER_CREATED" && l.actor_id === "admin-1"),
+    ).toBe(true);
   });
 
   it("rejects duplicate email on create", async () => {
@@ -281,8 +296,20 @@ describe("user.service", () => {
   });
 
   it("lists, searches, filters, and paginates users", async () => {
-    await createUser({ actorId: "a", fullName: "أنس", email: "anas@uniaxis.edu", password: "Password123!", roleId: "role-student" });
-    await createUser({ actorId: "a", fullName: "بدر", email: "badr@uniaxis.edu", password: "Password123!", roleId: "role-admin" });
+    await createUser({
+      actorId: "a",
+      fullName: "أنس",
+      email: "anas@uniaxis.edu",
+      password: "Password123!",
+      roleId: "role-student",
+    });
+    await createUser({
+      actorId: "a",
+      fullName: "بدر",
+      email: "badr@uniaxis.edu",
+      password: "Password123!",
+      roleId: "role-admin",
+    });
 
     const searchRes = await listUsers({ search: "badr" });
     expect(searchRes.items).toHaveLength(1);

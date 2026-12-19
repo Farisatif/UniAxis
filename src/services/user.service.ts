@@ -3,7 +3,14 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { hashPassword } from "@/lib/auth/password";
 import { revokeAllUserSessions } from "@/lib/auth/sessionStore";
 import { normalizeEmail } from "@/lib/auth/rateLimit";
-import { conflict, internalError, notFound, validationError, type ValidationDetail, type AppError } from "@/lib/errors/app-error";
+import {
+  conflict,
+  internalError,
+  notFound,
+  validationError,
+  type ValidationDetail,
+  type AppError,
+} from "@/lib/errors/app-error";
 
 export type UserStatus = "active" | "disabled";
 
@@ -50,19 +57,19 @@ interface RawUserRow {
 
 const ADMIN_ROLE_NAMES = new Set(["admin", "super_admin", "system_admin", "مدير النظام", "مدير"]);
 
-function conflictError(message: string): AppError { return conflict(message); }
+function conflictError(message: string): AppError {
+  return conflict(message);
+}
 
-function notFoundError(message = "المستخدم غير موجود."): AppError { return notFound(message); }
+function notFoundError(message = "المستخدم غير موجود."): AppError {
+  return notFound(message);
+}
 
 async function logUserAudit(params: {
   actorId: string;
   targetUserId: string;
   action:
-    | "USER_CREATED"
-    | "USER_UPDATED"
-    | "USER_PASSWORD_RESET"
-    | "USER_DISABLED"
-    | "USER_ACTIVATED";
+    "USER_CREATED" | "USER_UPDATED" | "USER_PASSWORD_RESET" | "USER_DISABLED" | "USER_ACTIVATED";
   result?: "SUCCESS" | "FAILED";
 }): Promise<void> {
   const supabase = getAdminClient();
@@ -124,7 +131,10 @@ async function hydrateUserRelations(users: RawUserRow[]): Promise<PublicUser[]> 
 
     const userDepts = (deptLinks ?? [])
       .filter((l) => l.user_id === u.id)
-      .map((l) => ({ id: l.department_id as string, name: deptMap.get(l.department_id as string) ?? "" }))
+      .map((l) => ({
+        id: l.department_id as string,
+        name: deptMap.get(l.department_id as string) ?? "",
+      }))
       .filter((d) => d.name);
 
     return {
@@ -144,7 +154,10 @@ async function isLastActiveAdmin(userId: string): Promise<boolean> {
   if (rolesErr) throw internalError(undefined, rolesErr);
 
   const adminRoleIds = (roles ?? [])
-    .filter((r) => ADMIN_ROLE_NAMES.has(String(r.name).toLowerCase()) || ADMIN_ROLE_NAMES.has(String(r.name)))
+    .filter(
+      (r) =>
+        ADMIN_ROLE_NAMES.has(String(r.name).toLowerCase()) || ADMIN_ROLE_NAMES.has(String(r.name)),
+    )
     .map((r) => r.id as string);
 
   if (adminRoleIds.length === 0) return false;
@@ -248,7 +261,9 @@ export async function updateUser(input: UpdateUserInput): Promise<PublicUser> {
   if (typeof input.fullName === "string") {
     const trimmed = input.fullName.trim();
     if (!trimmed) {
-      throw validationError([{ field: "fullName", code: "REQUIRED", message: "الاسم الكامل لا يمكن أن يكون فارغاً." }]);
+      throw validationError([
+        { field: "fullName", code: "REQUIRED", message: "الاسم الكامل لا يمكن أن يكون فارغاً." },
+      ]);
     }
     patch.full_name = trimmed;
   }
@@ -299,12 +314,20 @@ export async function resetUserPassword(params: {
 }): Promise<{ revokedSessions: number }> {
   if (!params.newPassword || params.newPassword.length < 8) {
     throw validationError([
-      { field: "newPassword", code: "INVALID", message: "كلمة المرور الجديدة يجب ألا تقل عن 8 أحرف." },
+      {
+        field: "newPassword",
+        code: "INVALID",
+        message: "كلمة المرور الجديدة يجب ألا تقل عن 8 أحرف.",
+      },
     ]);
   }
 
   const supabase = getAdminClient();
-  const { data: exists } = await supabase.from("users").select("id").eq("id", params.userId).maybeSingle();
+  const { data: exists } = await supabase
+    .from("users")
+    .select("id")
+    .eq("id", params.userId)
+    .maybeSingle();
   if (!exists) throw notFoundError();
 
   const passwordHash = await hashPassword(params.newPassword);
@@ -409,5 +432,3 @@ export async function listUsers(query: ListUsersQuery): Promise<{
     limit,
   };
 }
-
-
