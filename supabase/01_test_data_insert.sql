@@ -1,4 +1,4 @@
--- UniAxis | Synthetic test data
+-- UniAxis | Synthetic test dataa
 -- IMPORTANT: Review before execution. No production/reference rows are modified.
 -- Uses deterministic UUIDs so cleanup targets only rows created by this script.
 BEGIN;
@@ -59,11 +59,35 @@ SELECT pg_temp.test_id('course_sections',g), pg_temp.test_id('courses',((g-1)%12
 FROM generate_series(1,16) g;
 
 INSERT INTO public.student_enrollments (id,student_id,section_id,status,enrolled_at)
-SELECT pg_temp.test_id('student_enrollments',g), pg_temp.test_id('students',((g-1)%20)+1),
-       pg_temp.test_id('course_sections',((g-1)%16)+1),
-       CASE WHEN g%13=0 THEN 'withdrawn'::enrollment_status WHEN g%11=0 THEN 'completed'::enrollment_status ELSE 'enrolled'::enrollment_status END,
-       now()-(g||' days')::interval
+SELECT
+    pg_temp.test_id('student_enrollments',g),
+    pg_temp.test_id('students',((g-1)%20)+1),
+    pg_temp.test_id('course_sections',((g-1)%16)+1),
+ CASE
+    WHEN g IN (1, 17, 33, 49) THEN 'enrolled'::enrollment_status
+    WHEN g % 13 = 0 THEN 'withdrawn'::enrollment_status
+    WHEN g % 11 = 0 THEN 'completed'::enrollment_status
+    ELSE 'enrolled'::enrollment_status
+END,
+    now()-(g||' days')::interval
 FROM generate_series(1,60) g;
+
+-- Full-section boundary test.
+-- Section 1 is assigned to Room 1, whose capacity is 20.
+-- Existing enrollments in Section 1 belong to students:
+-- 1, 9, 13, 17.
+-- Add the remaining 16 students to reach 20 enrolled students.
+
+INSERT INTO public.student_enrollments
+    (id, student_id, section_id, status, enrolled_at)
+SELECT
+    pg_temp.test_id('student_enrollments', 60 + g),
+    pg_temp.test_id('students', g),
+    pg_temp.test_id('course_sections', 1),
+    'enrolled'::enrollment_status,
+    now() - (g || ' hours')::interval
+FROM generate_series(1, 20) g
+WHERE g NOT IN (1, 9, 13, 17);
 
 INSERT INTO public.instructor_assignments (id,instructor_id,section_id,assignment_type)
 SELECT pg_temp.test_id('instructor_assignments',g), pg_temp.test_id('instructors',((g-1)%5)+1),
@@ -160,12 +184,40 @@ SELECT pg_temp.test_id('absence_excuses',g), pg_temp.test_id('attendance_records
             WHEN g%3=1 THEN 'submitted'::absence_excuse_status ELSE 'under_review'::absence_excuse_status END
 FROM generate_series(1,12) g;
 
+INSERT INTO public.absence_excuses
+    (id, attendance_record_id, submitted_by, reason, status)
+VALUES (
+    pg_temp.test_id('absence_excuses', 13),
+    pg_temp.test_id('attendance_records', 13),
+    pg_temp.test_id('users', 13),
+    'TEST-UNIAXIS withdrawn excuse scenario',
+    'withdrawn'::absence_excuse_status
+);
+
 INSERT INTO public.attendance_appeals (id,attendance_record_id,submitted_by,reason,status)
 SELECT pg_temp.test_id('attendance_appeals',g), pg_temp.test_id('attendance_records',g+20),
        pg_temp.test_id('users',g), 'TEST-UNIAXIS appeal scenario '||g,
        CASE WHEN g%3=0 THEN 'accepted'::attendance_appeal_status WHEN g%3=1 THEN 'submitted'::attendance_appeal_status
             ELSE 'under_review'::attendance_appeal_status END
 FROM generate_series(1,8) g;
+
+INSERT INTO public.attendance_appeals
+    (id, attendance_record_id, submitted_by, reason, status)
+VALUES
+(
+    pg_temp.test_id('attendance_appeals', 9),
+    pg_temp.test_id('attendance_records', 29),
+    pg_temp.test_id('users', 9),
+    'TEST-UNIAXIS rejected appeal scenario',
+    'rejected'::attendance_appeal_status
+),
+(
+    pg_temp.test_id('attendance_appeals', 10),
+    pg_temp.test_id('attendance_records', 30),
+    pg_temp.test_id('users', 10),
+    'TEST-UNIAXIS withdrawn appeal scenario',
+    'withdrawn'::attendance_appeal_status
+);
 
 INSERT INTO public.attendance_policies (id,department_id,late_threshold,absence_limit,effective_from)
 SELECT pg_temp.test_id('attendance_policies',g),
@@ -209,13 +261,30 @@ SELECT pg_temp.test_id('exam_invigilators',g), pg_temp.test_id('exams',((g-1)%6)
             WHEN g%2=0 THEN 'confirmed'::exam_invigilator_status ELSE 'assigned'::exam_invigilator_status END
 FROM generate_series(1,6) g;
 
-INSERT INTO public.schedule_polls (id,department_id,term_id,opens_at,closes_at,status)
-SELECT pg_temp.test_id('schedule_polls',g),
-       CASE WHEN g%2=1 THEN '833d329d-ac2c-4050-9ca5-a506f0f9d58a'::uuid
-            ELSE 'eefcbbea-5c55-4ff5-86eb-eef10e6f35ce'::uuid END,
-       pg_temp.test_id('academic_terms',g), now()-interval '2 days', now()+interval '2 days',
-       CASE WHEN g=1 THEN 'open'::schedule_poll_status WHEN g=2 THEN 'closed'::schedule_poll_status ELSE 'cancelled'::schedule_poll_status END
-FROM generate_series(1,3) g;
+INSERT INTO public.schedule_polls
+    (id, department_id, term_id, opens_at, closes_at, status)
+SELECT
+    pg_temp.test_id('schedule_polls', g),
+    CASE
+        WHEN g % 2 = 1
+        THEN '833d329d-ac2c-4050-9ca5-a506f0f9d58a'::uuid
+        ELSE 'eefcbbea-5c55-4ff5-86eb-eef10e6f35ce'::uuid
+    END,
+    pg_temp.test_id('academic_terms', g),
+    CASE
+        WHEN g = 2 THEN now() - interval '10 days'
+        ELSE now() - interval '2 days'
+    END,
+    CASE
+        WHEN g = 2 THEN now() - interval '5 days'
+        ELSE now() + interval '2 days'
+    END,
+    CASE
+        WHEN g = 1 THEN 'open'::schedule_poll_status
+        WHEN g = 2 THEN 'closed'::schedule_poll_status
+        ELSE 'cancelled'::schedule_poll_status
+    END
+FROM generate_series(1, 3) g;
 
 INSERT INTO public.poll_options (id,poll_id,schedule_reference,display_order)
 SELECT pg_temp.test_id('poll_options',g), pg_temp.test_id('schedule_polls',((g-1)/3)+1),
@@ -309,13 +378,115 @@ SELECT pg_temp.test_id('sync_conflicts',g), pg_temp.test_id('sync_operations',g)
        CASE WHEN g=1 THEN 'detected'::sync_conflict_status ELSE 'under_review'::sync_conflict_status END
 FROM generate_series(1,2) g;
 
--- Verification: expected inserted row counts for this batch.
-SELECT 'users_added' AS item, count(*) AS rows
-FROM public.users WHERE email LIKE 'test-uniaxis-%@example.invalid'
+-- =========================================================
+-- FINAL VERIFICATION
+-- Capture and attach the actual output after execution.
+-- =========================================================
+
+SELECT
+    'users_added' AS item,
+    count(*)::text AS result
+FROM public.users
+WHERE email LIKE 'test-uniaxis-%@example.invalid'
+
 UNION ALL
-SELECT 'students', count(*) FROM public.students WHERE student_number LIKE 'TEST-UNIAXIS-STU-%'
+
+SELECT
+    'students_added',
+    count(*)::text
+FROM public.students
+WHERE student_number LIKE 'TEST-UNIAXIS-STU-%'
+
 UNION ALL
-SELECT 'attendance_records', count(*) FROM public.attendance_records
- WHERE id IN (SELECT pg_temp.test_id('attendance_records',g) FROM generate_series(1,200) g);
+
+SELECT
+    'attendance_records_added',
+    count(*)::text
+FROM public.attendance_records
+WHERE id IN (
+    SELECT pg_temp.test_id('attendance_records', g)
+    FROM generate_series(1, 200) g
+)
+
+UNION ALL
+
+SELECT
+    'student_TEST-UNIAXIS-STU-004_absence_rate',
+    count(*) FILTER (
+        WHERE ar.status = 'absent'::attendance_record_status
+    )::text
+    || '/' || count(*)::text
+    || ' absent; '
+    || round(
+        100.0 * count(*) FILTER (
+            WHERE ar.status = 'absent'::attendance_record_status
+        ) / NULLIF(count(*), 0),
+        1
+    )::text || '%'
+FROM public.attendance_records ar
+WHERE ar.student_id = pg_temp.test_id('students', 4)
+AND ar.id IN (
+    SELECT pg_temp.test_id('attendance_records', g)
+    FROM generate_series(1, 200) g
+)
+
+UNION ALL
+
+SELECT
+    'section_TEST-SEC-001_enrollment_vs_room_capacity',
+    (
+        SELECT count(*)::text
+        FROM public.student_enrollments se
+        WHERE se.section_id = pg_temp.test_id('course_sections', 1)
+          AND se.status = 'enrolled'::enrollment_status
+    )
+    || '/' ||
+    (
+        SELECT r.capacity::text
+        FROM public.rooms r
+        WHERE r.id = pg_temp.test_id('rooms', 1)
+    )
+
+UNION ALL
+
+SELECT
+    'schedule_poll_1_open_current',
+    status::text
+    || ' | opens=' || opens_at::text
+    || ' | closes=' || closes_at::text
+FROM public.schedule_polls
+WHERE id = pg_temp.test_id('schedule_polls', 1)
+
+UNION ALL
+
+SELECT
+    'schedule_poll_2_closed_expired',
+    status::text
+    || ' | opens=' || opens_at::text
+    || ' | closes=' || closes_at::text
+FROM public.schedule_polls
+WHERE id = pg_temp.test_id('schedule_polls', 2)
+
+UNION ALL
+
+SELECT
+    'absence_excuse_statuses',
+    string_agg(status::text, ', ' ORDER BY status::text)
+FROM public.absence_excuses
+WHERE id IN (
+    SELECT pg_temp.test_id('absence_excuses', g)
+    FROM generate_series(1, 13) g
+)
+
+UNION ALL
+
+SELECT
+    'attendance_appeal_statuses',
+    string_agg(status::text, ', ' ORDER BY status::text)
+FROM public.attendance_appeals
+WHERE id IN (
+    SELECT pg_temp.test_id('attendance_appeals', g)
+    FROM generate_series(1, 10) g
+);
 
 COMMIT;
