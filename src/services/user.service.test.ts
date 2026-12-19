@@ -322,4 +322,31 @@ describe("user.service", () => {
     expect(pageRes.items).toHaveLength(1);
     expect(pageRes.total).toBe(2);
   });
+
+  it("filters by role before pagination so total and pages are accurate", async () => {
+    for (let i = 1; i <= 3; i++) {
+      await createUser({
+        actorId: "a",
+        fullName: `Student ${i}`,
+        email: `s${i}@uniaxis.edu`,
+        password: "Password123!",
+        roleId: "role-student",
+      });
+    }
+    for (let i = 1; i <= 2; i++) {
+      await createUser({
+        actorId: "a",
+        fullName: `Admin ${i}`,
+        email: `a${i}@uniaxis.edu`,
+        password: "Password123!",
+        roleId: "role-admin",
+      });
+    }
+    const page1 = await listUsers({ roleName: "student", page: 1, limit: 2, sortBy: "full_name" });
+    expect(page1.total).toBe(3);
+    expect(page1.items).toHaveLength(2);
+    const page2 = await listUsers({ roleName: "student", page: 2, limit: 2, sortBy: "full_name" });
+    expect(page2.total).toBe(3);
+    expect(page2.items).toHaveLength(1);
+  });
 });
