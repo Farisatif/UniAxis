@@ -5,9 +5,9 @@
  * 1. استخراج وسيلة المصادقة (ترويسة Authorization: Bearer، أو ملف جلسة).
  * 2. التحقق من صحة التوقيع (HMAC-SHA256 بمقارنة ثابتة الزمن) ومدة السريان.
  * 3. التحقق أن الجلسة قائمة وغير مُبطلة وأن الوسيلة تطابق جلسة صاحبها.
- * 4. تجديد الوسيلة عند قرب انتهائها أو عند انتهائها ما دامت الجلسة ضمن
- *    سقفها المطلق، دون انقطاع الجلسة؛ والإبطال عند تسجيل الخروج يبقى
- *    في مسار الخروج (revokeCurrentSession) وتفرضه هذه الطبقة على كل طلب.
+ * 4. تحديث وقت آخر نشاط للجلسة عند كل طلب ناجح؛ إصدار الرموز وتجديدها
+ *    وإبطالها ضمن مهام الدخول والخروج والجلسات (قرار المدير 20 ديسمبر
+ *    2026) — المنتهية تُرفض هنا، والإبطال عند الخروج تفرضه الطبقة.
  * 5. بناء سياق المستخدم الحالي: المعرّف، والاسم، والنوع، والأقسام المرتبطة.
  * 6. تسجيل كل محاولة وصول مرفوضة مع الوقت والسبب (audit_logs + console).
  *
@@ -32,7 +32,7 @@ import {
   getSessionRecord,
   hashToken,
   isTokenRevoked,
-  renewSession,
+  touchSession,
   verifyAuthToken,
   type SessionRecord,
   type VerifiedTokenResult,
@@ -40,12 +40,6 @@ import {
 
 /** صلاحية الرمز الافتراضية: ساعة واحدة — نفس TTL في sessionStore. */
 export const TOKEN_TTL_MS = 3_600_000;
-/** عتبة التجديد الاستباقي: يُجدَّد الرمز إذا بقي من صلاحيته أقل من 15 دقيقة. */
-export const RENEW_THRESHOLD_MS = 15 * 60_000;
-/** اسم ملف الجلسة المقبول مصدرًا بديلًا لوسيلة المصادقة. */
-export const AUTH_COOKIE_NAME = "uniaxis.auth.token";
-/** ترويسة الاستجابة التي تحمل الرمز المجدَّد إلى العميل. */
-export const RENEWED_TOKEN_HEADER = "x-auth-token";
 
 /** أنواع المستخدمين الأربعة في طبقة الهوية. */
 export type UserType = "student" | "doctor" | "supervisor" | "management";
@@ -103,14 +97,15 @@ export interface IdentityDeps {
   verifyToken: (token: string) => VerifiedTokenResult;
   isRevoked: (token: string) => boolean;
   getSession: (sessionId: string) => SessionRecord | null;
-  renew: (sessionId: string) => { token: string; expiresAt: number } | null;
+  /** تحديث وقت آخر نشاط للجلسة عند طلب ناجح. */
+  touch: (sessionId: string) => boolean;
   loadUser: (userId: string) => Promise<LoadedUser | null>;
   logRejection: (entry: RejectionLogEntry) => Promise<void> | void;
   now: () => number;
 }
 
 export type VerifyIdentityResult =
-  | { ok: true; context: IdentityContext; renewedToken?: string }
+  | { ok: true; context: IdentityContext }
   | { ok: false; error: AppError; reason: RejectionReason };
 
 export interface VerifyIdentityOptions {
@@ -128,7 +123,15 @@ export interface VerifyIdentityOptions {
   allowRevoked?: boolean;
 }
 
-/** المسارات العامة المستثناة من التحقق (كل ما عداها تحت /api محمي). */
+/**
+ * المسارات العامة المستثناة من التحقق — كل مسار باسمه وسبب استثنائه
+ * (قرار المدير 20 ديسمبر 2026)؛ كل ما عداها تحت /api محمي، وأي مسار
+ * عام آخر بلا توثيق هنا غير معتمد:
+ * - POST /api/auth/login: تسجيل الدخول — إصدار الوسيلة نفسه، فلا وسيلة قبله.
+ * - GET /api/health: فحص إقلاع الخادم واستجابته — بلا بيانات مستخدم.
+ * مسارات الاستعادة المعتمدة (§3.4: «الدخول، الاستعادة») عامة عند إضافتها
+ * إلى المسارات؛ خدمتها في طلب السحب #29 ولم تُضف مساراتها بعد.
+ */
 export const PUBLIC_ROUTES: ReadonlyArray<{ method: string; path: string }> = [
   { method: "POST", path: "/api/auth/login" },
   { method: "GET", path: "/api/health" },
@@ -139,17 +142,17 @@ export function isPublicRoute(request: NextRequest): boolean {
   return PUBLIC_ROUTES.some((route) => route.method === request.method && route.path === path);
 }
 
-/** استخراج وسيلة المصادقة: ترويسة Authorization أولًا، ثم ملف الجلسة. */
+/**
+ * استخراج وسيلة المصادقة من ترويسة الطلب فقط (قرار المدير 20 ديسمبر
+ * 2026): Authorization: Bearer — لا ملفات جلسة (cookie) في هذه المهمة.
+ */
 export function extractCredential(request: NextRequest): string | null {
   const authHeader = request.headers.get("authorization");
-  if (authHeader && authHeader.startsWith("Bearer ")) {
-    const token = authHeader.slice(7).trim();
-    if (token.length > 0) {
-      return token;
-    }
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return null;
   }
-  const cookieToken = request.cookies.get(AUTH_COOKIE_NAME)?.value?.trim();
-  return cookieToken && cookieToken.length > 0 ? cookieToken : null;
+  const token = authHeader.slice(7).trim();
+  return token.length > 0 ? token : null;
 }
 
 /** اشتقاق نوع المستخدم من أدواره: الأعلى امتيازًا يحسم النوع. */
@@ -170,18 +173,8 @@ export function deriveUserType(roles: NamedLink[]): UserType | null {
   return null;
 }
 
-function tokenMatchesSession(token: string, session: SessionRecord, now: number): boolean {
-  const digest = hashToken(token);
-  if (session.tokenHash && session.tokenHash === digest) {
-    return true;
-  }
-  return (
-    session.previousTokenHash !== null &&
-    session.previousTokenHash !== undefined &&
-    session.previousTokenHash === digest &&
-    typeof session.previousValidUntil === "number" &&
-    session.previousValidUntil > now
-  );
+function tokenMatchesSession(token: string, session: SessionRecord): boolean {
+  return session.tokenHash !== null && session.tokenHash === hashToken(token);
 }
 
 /**
@@ -230,7 +223,7 @@ export async function verifyIdentity(
     // صيغة تالفة أو توقيع معدّل أو سرّ غائب: لا حمولة موثوقة أصلًا.
     return reject("invalid_signature", unauthenticated(), null, null);
   }
-  const { sub: userId, sid: sessionId, exp } = verified.payload;
+  const { sub: userId, sid: sessionId } = verified.payload;
 
   if (deps.isRevoked(token) && !options.allowRevoked) {
     return reject("revoked", unauthenticated(), userId, sessionId);
@@ -241,29 +234,14 @@ export async function verifyIdentity(
     !session ||
     (!session.active && !options.allowRevoked) ||
     session.userId !== userId ||
-    !tokenMatchesSession(token, session, now)
+    !tokenMatchesSession(token, session)
   ) {
     return reject("session_invalid", unauthenticated(), userId, sessionId);
   }
 
-  let renewedToken: string | undefined;
-  if (verified.expired || !verified.valid) {
-    if (options.allowExpired) {
-      // مسار الخروج: قبول دون تجديد ليتسنى إبطال الجلسة.
-    } else if (now < session.absoluteExpiresAt) {
-      const renewed = deps.renew(sessionId);
-      if (!renewed) {
-        return reject("expired", sessionExpired(), userId, sessionId);
-      }
-      renewedToken = renewed.token;
-    } else {
-      return reject("expired", sessionExpired(), userId, sessionId);
-    }
-  } else if (exp - now <= RENEW_THRESHOLD_MS && now < session.absoluteExpiresAt) {
-    const renewed = deps.renew(sessionId);
-    if (renewed) {
-      renewedToken = renewed.token;
-    }
+  if ((verified.expired || !verified.valid) && !options.allowExpired) {
+    // التجديد ضمن مهام الجلسات (نقطة التجديد في #30)؛ هنا المنتهية تُرفض.
+    return reject("expired", sessionExpired(), userId, sessionId);
   }
 
   const user = await deps.loadUser(userId);
@@ -288,7 +266,13 @@ export async function verifyIdentity(
     type: deriveUserType(user.roles),
     sessionId,
   };
-  return renewedToken ? { ok: true, context, renewedToken } : { ok: true, context };
+  // طلب ناجح: تحديث وقت آخر نشاط للجلسة (جهد أقصى — فشله لا يُفشل الطلب).
+  try {
+    deps.touch(sessionId);
+  } catch {
+    console.warn(`[auth] failed to touch session activity requestId=${requestId}`);
+  }
+  return { ok: true, context };
 }
 
 export type AuthenticatedHandler<TRouteContext = unknown> = (
@@ -300,7 +284,6 @@ export type AuthenticatedHandler<TRouteContext = unknown> = (
 /**
  * غلاف التحقق المركزي: يُطبق على كل مسار محمي مرة واحدة في مكانه،
  * فيرفض الطلب قبل أن يصل إلى الخدمة، أو يمرّره مع سياق مستخدمه.
- * الرمز المجدَّد يُعاد إلى العميل في ترويسة x-auth-token.
  */
 export function withAuth<TRouteContext = unknown>(
   handler: AuthenticatedHandler<TRouteContext>,
@@ -316,11 +299,7 @@ export function withAuth<TRouteContext = unknown>(
         path: request.nextUrl.pathname,
       });
     }
-    const response = await handler(request, result.context, routeContext);
-    if (result.renewedToken) {
-      response.headers.set(RENEWED_TOKEN_HEADER, result.renewedToken);
-    }
-    return response;
+    return handler(request, result.context, routeContext);
   };
 }
 
@@ -424,7 +403,7 @@ export const defaultIdentityDeps: IdentityDeps = {
   verifyToken: verifyAuthToken,
   isRevoked: isTokenRevoked,
   getSession: getSessionRecord,
-  renew: (sessionId) => renewSession({ sessionId, ttlMs: TOKEN_TTL_MS }),
+  touch: touchSession,
   loadUser: loadUserFromDb,
   logRejection: logRejectionToAudit,
   now: () => Date.now(),

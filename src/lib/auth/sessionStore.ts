@@ -7,19 +7,11 @@ export interface SessionRecord {
   tokenHash: string | null;
   createdAt: number;
   expiresAt: number;
-  /** السقف المطلق لعمر الجلسة: لا تجديد بعده مهما بقي من صلاحية الرمز. */
-  absoluteExpiresAt: number;
-  /** تجزئة الرمز السابق بعد التجديد، مقبولة فقط حتى previousValidUntil (مهلة قصيرة لطلبات متزامنة). */
-  previousTokenHash?: string | null;
-  previousValidUntil?: number;
+  /** وقت آخر نشاط: تحدّثه طبقة الهوية عند كل طلب ناجح (قرار المدير 20 ديسمبر 2026). */
+  lastActivityAt: number;
   active: boolean;
   revokedAt?: number;
 }
-
-/** السقف المطلق الافتراضي لعمر الجلسة: 8 ساعات من الإنشاء. */
-export const SESSION_ABSOLUTE_TTL_MS = 8 * 3_600_000;
-/** مهلة قبول الرمز السابق بعد التجديد: 60 ثانية. */
-export const RENEWAL_GRACE_MS = 60_000;
 
 export interface TokenPayload {
   sub: string;
@@ -40,7 +32,6 @@ export interface CreateSessionInput {
   loginEventId?: string | null;
   token?: string;
   ttlMs?: number;
-  absoluteTtlMs?: number;
 }
 
 export interface RevokeSessionInput {
@@ -190,10 +181,8 @@ export function createSession({
   loginEventId = null,
   token,
   ttlMs = 3_600_000,
-  absoluteTtlMs = SESSION_ABSOLUTE_TTL_MS,
 }: CreateSessionInput): { session: SessionRecord; token: string } {
   const now = Date.now();
-  const absoluteExpiresAt = now + absoluteTtlMs;
   const issued = token
     ? { token, expiresAt: now + ttlMs }
     : signAuthToken({ userId, sessionId, ttlMs });
@@ -204,9 +193,8 @@ export function createSession({
     loginEventId,
     tokenHash: hashToken(issued.token),
     createdAt: now,
-    expiresAt: Math.min(issued.expiresAt, absoluteExpiresAt),
-    absoluteExpiresAt,
-    previousTokenHash: null,
+    expiresAt: issued.expiresAt,
+    lastActivityAt: now,
     active: true,
   };
 
@@ -239,15 +227,7 @@ export function isSessionValid(sessionId: string, token: string): boolean {
     return false;
   }
   if (session.tokenHash && session.tokenHash !== hashToken(token)) {
-    const withinGrace =
-      session.previousTokenHash !== null &&
-      session.previousTokenHash !== undefined &&
-      session.previousTokenHash === hashToken(token) &&
-      typeof session.previousValidUntil === "number" &&
-      session.previousValidUntil > Date.now();
-    if (!withinGrace) {
-      return false;
-    }
+    return false;
   }
 
   return true;
@@ -260,31 +240,17 @@ export function getSessionRecord(sessionId: string): SessionRecord | null {
 }
 
 /**
- * تجديد وسيلة مصادقة الجلسة: رمز جديد بنفس معرّف الجلسة، وتمديد انتهاء
- * الجلسة حتى السقف المطلق كحد أقصى. الرمز السابق يبقى مقبولًا مهلة قصيرة
- * (RENEWAL_GRACE_MS) لطلبات متزامنة تحمل الرمز القديم. يعيد null إن لم
- * توجد الجلسة أو لم تكن نشطة أو بلغت سقفها المطلق.
+ * تحديث وقت آخر نشاط للجلسة عند طلب ناجح — دور طبقة الهوية في هذه
+ * المهمة (قرار المدير 20 ديسمبر 2026): التجديد نفسه ضمن مهام الجلسات.
+ * يعيد false إن لم توجد الجلسة أو لم تكن نشطة.
  */
-export function renewSession(params: {
-  sessionId: string;
-  ttlMs?: number;
-  graceMs?: number;
-}): { token: string; expiresAt: number } | null {
-  const session = activeSessions.get(params.sessionId);
+export function touchSession(sessionId: string): boolean {
+  const session = activeSessions.get(sessionId);
   if (!session || !session.active) {
-    return null;
+    return false;
   }
-  const now = Date.now();
-  if (now >= session.absoluteExpiresAt) {
-    return null;
-  }
-  const ttlMs = Math.min(params.ttlMs ?? 3_600_000, session.absoluteExpiresAt - now);
-  const issued = signAuthToken({ userId: session.userId, sessionId: session.sessionId, ttlMs });
-  session.previousTokenHash = session.tokenHash;
-  session.previousValidUntil = now + (params.graceMs ?? RENEWAL_GRACE_MS);
-  session.tokenHash = hashToken(issued.token);
-  session.expiresAt = issued.expiresAt;
-  return { token: issued.token, expiresAt: issued.expiresAt };
+  session.lastActivityAt = Date.now();
+  return true;
 }
 
 export function revokeCurrentSession({

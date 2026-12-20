@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AUTH_COOKIE_NAME,
-  RENEWED_TOKEN_HEADER,
   deriveUserType,
   isPublicRoute,
   verifyIdentity,
@@ -16,8 +14,8 @@ import {
   getSessionRecord,
   hashToken,
   isTokenRevoked,
-  renewSession,
   revokeCurrentSession,
+  touchSession,
   verifyAuthToken,
   type SessionRecord,
 } from "./sessionStore";
@@ -64,8 +62,7 @@ function makeSession(overrides: Partial<SessionRecord> = {}): SessionRecord {
     tokenHash: hashToken("token-1"),
     createdAt: NOW - 60_000,
     expiresAt: NOW + 3_600_000,
-    absoluteExpiresAt: NOW + 8 * 3_600_000,
-    previousTokenHash: null,
+    lastActivityAt: NOW - 60_000,
     active: true,
     ...overrides,
   };
@@ -74,12 +71,12 @@ function makeSession(overrides: Partial<SessionRecord> = {}): SessionRecord {
 interface FakeState {
   deps: IdentityDeps;
   logs: RejectionLogEntry[];
-  renewed: string[];
+  touched: string[];
 }
 
 function makeDeps(overrides: Partial<IdentityDeps> = {}): FakeState {
   const logs: RejectionLogEntry[] = [];
-  const renewed: string[] = [];
+  const touched: string[] = [];
   const deps: IdentityDeps = {
     verifyToken: (token) =>
       token === "token-1"
@@ -87,9 +84,9 @@ function makeDeps(overrides: Partial<IdentityDeps> = {}): FakeState {
         : { valid: false },
     isRevoked: () => false,
     getSession: () => makeSession(),
-    renew: (sessionId) => {
-      renewed.push(sessionId);
-      return { token: "token-2", expiresAt: NOW + 3_600_000 };
+    touch: (sessionId) => {
+      touched.push(sessionId);
+      return true;
     },
     loadUser: async () => makeUser(),
     logRejection: (entry) => {
@@ -98,7 +95,7 @@ function makeDeps(overrides: Partial<IdentityDeps> = {}): FakeState {
     now: () => NOW,
     ...overrides,
   };
-  return { deps, logs, renewed };
+  return { deps, logs, touched };
 }
 
 function requestWith(headers: Record<string, string> = {}): NextRequest {
@@ -187,7 +184,7 @@ describe("طبقة التحقق من الهوية — الرفض قبل أي خ�
 
 describe("طبقة التحقق من الهوية — السياق والأنواع الأربعة", () => {
   it("وسيلة سليمة تبني سياقًا كاملًا: معرّف واسم ونوع وأقسام", async () => {
-    const { deps, renewed } = makeDeps();
+    const { deps, touched } = makeDeps();
     const result = await verifyIdentity(requestWith(bearer("token-1")), deps);
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -196,9 +193,9 @@ describe("طبقة التحقق من الهوية — السياق والأنو�
       expect(result.context.type).toBe("student");
       expect(result.context.departments).toEqual([{ id: "dept-it", name: "تقنية المعلومات" }]);
       expect(result.context.sessionId).toBe("session-1");
-      expect(result.renewedToken).toBeUndefined();
     }
-    expect(renewed).toHaveLength(0);
+    // طلب ناجح يحدّث وقت آخر نشاط للجلسة.
+    expect(touched).toEqual(["session-1"]);
   });
 
   it("السياق يصل صحيحًا لكل نوع من الأنواع الأربعة", async () => {
@@ -231,19 +228,22 @@ describe("طبقة التحقق من الهوية — السياق والأنو�
     expect(deriveUserType([])).toBeNull();
   });
 
-  it("ملف الجلسة مصدر بديل عند غياب ترويسة التفويض", async () => {
+  it("ملف الجلسة (cookie) لا يُقبل مصدرًا: الترويسة فقط", async () => {
     const { deps } = makeDeps();
     const result = await verifyIdentity(
-      requestWith({ cookie: `${AUTH_COOKIE_NAME}=token-1` }),
+      requestWith({ cookie: "uniaxis.auth.token=token-1" }),
       deps,
     );
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe("missing_credential");
+    }
   });
 });
 
-describe("طبقة التحقق من الهوية — التجديد والانتهاء", () => {
-  it("وسيلة منتهية وجلسة ضمن سقفها: تُجدَّد دون انقطاع الجلسة", async () => {
-    const { deps, renewed } = makeDeps({
+describe("طبقة التحقق من الهوية — الانتهاء وآخر نشاط", () => {
+  it("وسيلة منتهية تُرفض SESSION_EXPIRED (التجديد ضمن مهام الجلسات)", async () => {
+    const { deps, touched } = makeDeps({
       verifyToken: () => ({
         valid: false,
         expired: true,
@@ -251,48 +251,27 @@ describe("طبقة التحقق من الهوية — التجديد والان�
       }),
     });
     const result = await verifyIdentity(requestWith(bearer("token-1")), deps);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.renewedToken).toBe("token-2");
-    }
-    expect(renewed).toEqual(["session-1"]);
-  });
-
-  it("وسيلة منتهية بعد السقف المطلق للجلسة: SESSION_EXPIRED", async () => {
-    const { deps } = makeDeps({
-      verifyToken: () => ({
-        valid: false,
-        expired: true,
-        payload: { sub: "user-1", sid: "session-1", iat: NOW - 9 * 3_600_000, exp: NOW - 1_000 },
-      }),
-      getSession: () => makeSession({ absoluteExpiresAt: NOW - 1 }),
-    });
-    const result = await verifyIdentity(requestWith(bearer("token-1")), deps);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe("SESSION_EXPIRED");
       expect(result.reason).toBe("expired");
     }
+    expect(touched).toHaveLength(0);
   });
 
-  it("تجديد استباقي عند بقاء أقل من عتبة التجديد", async () => {
-    const { deps, renewed } = makeDeps({
-      verifyToken: () => ({
-        valid: true,
-        expired: false,
-        payload: { sub: "user-1", sid: "session-1", iat: NOW - 3_500_000, exp: NOW + 100_000 },
-      }),
-    });
-    const result = await verifyIdentity(requestWith(bearer("token-1")), deps);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.renewedToken).toBe("token-2");
-    }
-    expect(renewed).toEqual(["session-1"]);
+  it("طلب ناجح يحدّث وقت آخر نشاط، والمرفوض لا يحدّثه", async () => {
+    const { deps, touched } = makeDeps();
+    const okResult = await verifyIdentity(requestWith(bearer("token-1")), deps);
+    expect(okResult.ok).toBe(true);
+    expect(touched).toEqual(["session-1"]);
+
+    const rejected = await verifyIdentity(requestWith(bearer("forged.token")), deps);
+    expect(rejected.ok).toBe(false);
+    expect(touched).toEqual(["session-1"]);
   });
 
   it("allowExpired: المنتهية تُقبل دون تجديد لمسار الخروج", async () => {
-    const { deps, renewed } = makeDeps({
+    const { deps } = makeDeps({
       verifyToken: () => ({
         valid: false,
         expired: true,
@@ -303,10 +282,17 @@ describe("طبقة التحقق من الهوية — التجديد والان�
       allowExpired: true,
     });
     expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.renewedToken).toBeUndefined();
-    }
-    expect(renewed).toHaveLength(0);
+  });
+
+  it("allowRevoked: المُبطلة تُقبل لمسار الخروج وحده وتبقى مرفوضة لغيره", async () => {
+    const { deps } = makeDeps({ isRevoked: () => true });
+    const strict = await verifyIdentity(requestWith(bearer("token-1")), deps);
+    expect(strict.ok).toBe(false);
+    const forLogout = await verifyIdentity(requestWith(bearer("token-1")), deps, {
+      allowExpired: true,
+      allowRevoked: true,
+    });
+    expect(forLogout.ok).toBe(true);
   });
 });
 
@@ -323,14 +309,8 @@ describe("غلاف withAuth", () => {
     expect(body.error.code).toBe("UNAUTHENTICATED");
   });
 
-  it("النجاح يمرّر السياق إلى الخدمة ويعيد الرمز المجدَّد في ترويسة", async () => {
-    const { deps } = makeDeps({
-      verifyToken: () => ({
-        valid: true,
-        expired: false,
-        payload: { sub: "user-1", sid: "session-1", iat: NOW - 3_500_000, exp: NOW + 100_000 },
-      }),
-    });
+  it("النجاح يمرّر السياق إلى الخدمة", async () => {
+    const { deps } = makeDeps();
     const handler = vi.fn(async (_req: NextRequest, identity) =>
       NextResponse.json({ userId: identity.userId, type: identity.type }),
     );
@@ -338,7 +318,6 @@ describe("غلاف withAuth", () => {
     const response = await wrapped(requestWith(bearer("token-1")), undefined);
     expect(handler).toHaveBeenCalledTimes(1);
     expect(response.status).toBe(200);
-    expect(response.headers.get(RENEWED_TOKEN_HEADER)).toBe("token-2");
     const body = (await response.json()) as { userId: string; type: string };
     expect(body.userId).toBe("user-1");
     expect(body.type).toBe("student");
@@ -362,7 +341,7 @@ describe("تكامل مع مخزن الجلسات الحقيقي", () => {
       verifyToken: verifyAuthToken,
       isRevoked: isTokenRevoked,
       getSession: getSessionRecord,
-      renew: (sessionId) => renewSession({ sessionId }),
+      touch: touchSession,
       loadUser: async () => makeUser(),
       logRejection: (entry) => {
         logs.push(entry);
@@ -409,25 +388,18 @@ describe("تكامل مع مخزن الجلسات الحقيقي", () => {
     }
   });
 
-  it("التجديد الحقيقي: رمز جديد يعمل والقديم يعمل في المهلة فقط", async () => {
+  it("آخر نشاط حقيقي: طلب ناجح يقدّم lastActivityAt في سجل الجلسة", async () => {
     const logs: RejectionLogEntry[] = [];
     const deps = realDeps(logs);
-    const { token: oldToken } = createSession({
+    const { token, session } = createSession({
       sessionId: "real-session-2",
       userId: "user-1",
-      ttlMs: 1_000,
     });
-    // محاكاة مرور الوقت: ننتظر انتهاء الرمز القصير ثم نتحقق فيُجدَّد.
-    await new Promise((resolve) => setTimeout(resolve, 1_100));
-    const renewedResult = await verifyIdentity(requestWith(bearer(oldToken)), deps);
-    expect(renewedResult.ok).toBe(true);
-    if (renewedResult.ok) {
-      expect(renewedResult.renewedToken).toBeDefined();
-      const withNew = await verifyIdentity(
-        requestWith(bearer(renewedResult.renewedToken as string)),
-        deps,
-      );
-      expect(withNew.ok).toBe(true);
-    }
+    const before = session.lastActivityAt;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const result = await verifyIdentity(requestWith(bearer(token)), deps);
+    expect(result.ok).toBe(true);
+    const after = getSessionRecord("real-session-2");
+    expect(after?.lastActivityAt).toBeGreaterThan(before);
   });
 });
