@@ -1,30 +1,39 @@
 import { describe, expect, it } from "vitest";
 import {
   createInstructorService,
-  type AuditEntry,
+  type AssignmentRow,
+  type AuditChangeInput,
   type InstructorRepository,
   type InstructorRow,
   type UserRow,
 } from "./instructorService";
 
+interface AuditEntry {
+  id: string;
+  actorId: string | null;
+  action: string;
+  occurredAt: string;
+  changes: AuditChangeInput[];
+}
+
 /**
- * اختبارات خدمة الدكاترة — مربوطة بسيناريوهات القبول في المهمة (§3.5)
- * ومعايير قبولها (§5): رفض المكرر، حفظ التاريخ عند النقل، منع إسناد
- * الموقوف ومنتهي الخدمة، تنبيه تجاوز العبء، قوائم الإسناد، وانعكاس
- * التعديل فورًا. المستودع ذاكرة داخلية — لا قاعدة حقيقية.
+ * اختبارات خدمة الدكاترة — مربوطة بمعايير قبول المهمة وحسمات المدير
+ * (21 ديسمبر 2026): منع التكرار، حفظ التاريخ عند النقل، إسناد
+ * المقررات بفصل وشعبة مع إلغاء ونقل بسجل لا يُمحى، رفض إسناد
+ * الموقوف ومنتهي الخدمة وخارج القسم بلا اعتماد موثق، تنبيه الإجازة
+ * والانتداب، وقوائم الإسناد. المستودع ذاكرة داخلية — لا قاعدة حقيقية.
  */
 
 const NOW = new Date("2026-12-21T07:00:00.000Z"); // الاثنين 10:00 بتوقيت عدن
 
 function makeRepo(): InstructorRepository & {
-  users: Map<string, UserRow>;
-  instructors: Map<string, InstructorRow>;
   audits: AuditEntry[];
-  seedTeaching: (instructorId: string) => void;
+  assignments: Map<string, AssignmentRow>;
 } {
   const users = new Map<string, UserRow>();
   const instructors = new Map<string, InstructorRow>();
   const userDepartments = new Map<string, string[]>();
+  const assignments = new Map<string, AssignmentRow>();
   const audits: AuditEntry[] = [];
   let seq = 0;
   const nextId = (prefix: string) => `${prefix}-${++seq}`;
@@ -33,27 +42,24 @@ function makeRepo(): InstructorRepository & {
     ["dept-it", { id: "dept-it", code: "IT", name: "تقنية المعلومات" }],
     ["dept-is", { id: "dept-is", code: "IS", name: "نظم المعلومات" }],
   ]);
-  const sections = [
-    { id: "sec-1", courseId: "course-1", termId: "term-1", sectionCode: "01" },
-    { id: "sec-2", courseId: "course-1", termId: "term-1", sectionCode: "02" },
-    { id: "sec-old", courseId: "course-1", termId: "term-0", sectionCode: "01" },
-  ];
-  const courses = [{ id: "course-1", code: "CS101", name: "برمجة 1" }];
-  const assignments = new Map<string, Array<{ sectionId: string }>>();
-  const enrollments = [
-    { sectionId: "sec-1", status: "enrolled" },
-    { sectionId: "sec-1", status: "enrolled" },
-    { sectionId: "sec-1", status: "enrolled" },
-    { sectionId: "sec-1", status: "withdrawn" },
-    { sectionId: "sec-2", status: "enrolled" },
-  ];
-  const lectures = new Map<string, Array<{ startsAt: string; endsAt: string; sectionId: string }>>();
-  const settings = new Map<string, unknown>([["department:dept-it:instructors.max_weekly_hours", 4]]);
+  const sections = new Map([
+    ["sec-1", { id: "sec-1", courseId: "course-1", termId: "term-1", sectionCode: "01" }],
+    ["sec-2", { id: "sec-2", courseId: "course-1", termId: "term-1", sectionCode: "02" }],
+    ["sec-is", { id: "sec-is", courseId: "course-2", termId: "term-1", sectionCode: "01" }],
+    ["sec-old", { id: "sec-old", courseId: "course-1", termId: "term-0", sectionCode: "01" }],
+  ]);
+  const courses = new Map([
+    ["course-1", { id: "course-1", code: "CS101", title: "برمجة 1", departmentId: "dept-it" }],
+    ["course-2", { id: "course-2", code: "IS101", title: "نظم معلومات إدارية", departmentId: "dept-is" }],
+  ]);
+  const terms = new Map([
+    ["term-1", { id: "term-1", name: "الفصل الأول 2026", startDate: "2026-09-01", endDate: "2027-01-31" }],
+    ["term-0", { id: "term-0", name: "الفصل الثاني 2025", startDate: "2026-02-01", endDate: "2026-06-30" }],
+  ]);
 
   return {
-    users,
-    instructors,
     audits,
+    assignments,
     async findUserByEmail(email) {
       return [...users.values()].find((u) => u.email === email) ?? null;
     },
@@ -84,6 +90,7 @@ function makeRepo(): InstructorRepository & {
         userId: input.userId,
         employeeNumber: input.employeeNumber,
         specialization: input.specialization,
+        academicDegree: input.academicDegree,
         status: input.status,
       };
       instructors.set(row.id, row);
@@ -93,6 +100,7 @@ function makeRepo(): InstructorRepository & {
       const row = instructors.get(id);
       if (!row) return;
       if (changes.specialization !== undefined) row.specialization = changes.specialization;
+      if (changes.academicDegree !== undefined) row.academicDegree = changes.academicDegree;
       if (changes.status !== undefined) row.status = changes.status;
     },
     async listInstructors() {
@@ -112,34 +120,43 @@ function makeRepo(): InstructorRepository & {
         .filter(([, ids]) => ids.includes(departmentId))
         .map(([userId]) => userId);
     },
+    async getSection(id) {
+      return sections.get(id) ?? null;
+    },
+    async getCourse(id) {
+      return courses.get(id) ?? null;
+    },
+    async getTerm(id) {
+      return terms.get(id) ?? null;
+    },
     async getCurrentTerm(todayAden) {
-      return todayAden >= "2026-09-01" && todayAden <= "2027-01-31" ? { id: "term-1" } : null;
-    },
-    async listAssignments(instructorId) {
-      return assignments.get(instructorId) ?? [];
-    },
-    async listSections(ids) {
-      return sections.filter((s) => ids.includes(s.id));
-    },
-    async listCourses(ids) {
-      return courses.filter((c) => ids.includes(c.id));
-    },
-    async countEnrolledStudents(sectionIds) {
-      const counts = new Map<string, number>();
-      for (const e of enrollments) {
-        if (sectionIds.includes(e.sectionId) && e.status === "enrolled") {
-          counts.set(e.sectionId, (counts.get(e.sectionId) ?? 0) + 1);
-        }
-      }
-      return counts;
-    },
-    async listLectures(instructorId, fromIso, toIso) {
-      return (lectures.get(instructorId) ?? []).filter(
-        (l) => l.startsAt >= fromIso && l.startsAt < toIso,
+      return (
+        [...terms.values()].find((t) => t.startDate <= todayAden && todayAden <= t.endDate) ?? null
       );
     },
-    async getSetting(key, scopeType, scopeId) {
-      return settings.get(`${scopeType}:${scopeId ?? ""}:${key}`) ?? null;
+    async createAssignment(input) {
+      const row: AssignmentRow = {
+        id: nextId("assignment"),
+        instructorId: input.instructorId,
+        sectionId: input.sectionId,
+        assignmentType: input.assignmentType,
+        status: "active",
+      };
+      assignments.set(row.id, row);
+      return row;
+    },
+    async getAssignment(id) {
+      return assignments.get(id) ?? null;
+    },
+    async setAssignmentStatus(id, status) {
+      const row = assignments.get(id);
+      if (row) row.status = status;
+    },
+    async listAssignmentsByInstructor(instructorId) {
+      return [...assignments.values()].filter((a) => a.instructorId === instructorId);
+    },
+    async listAssignmentsBySection(sectionId) {
+      return [...assignments.values()].filter((a) => a.sectionId === sectionId);
     },
     async writeAudit(input) {
       audits.push({
@@ -150,29 +167,6 @@ function makeRepo(): InstructorRepository & {
         changes: input.changes,
       });
     },
-    async listAudit(entityId, actions) {
-      void entityId;
-      return audits.filter((a) => actions.includes(a.action));
-    },
-    seedTeaching(instructorId: string) {
-      assignments.set(instructorId, [
-        { sectionId: "sec-1" },
-        { sectionId: "sec-2" },
-        { sectionId: "sec-old" },
-      ]);
-      lectures.set(instructorId, [
-        // الاثنين 08:00–10:00 عدن (2 ساعة) والأربعاء 10:00–13:00 عدن (3 ساعات) = 5 ساعات أسبوعيًا
-        { startsAt: "2026-12-21T05:00:00.000Z", endsAt: "2026-12-21T07:00:00.000Z", sectionId: "sec-1" },
-        { startsAt: "2026-12-23T07:00:00.000Z", endsAt: "2026-12-23T10:00:00.000Z", sectionId: "sec-2" },
-        // محاضرة فصل سابق (خارج الفصل الحالي) لا تدخل في عبء الفصل الحالي
-        { startsAt: "2026-12-22T05:00:00.000Z", endsAt: "2026-12-22T09:00:00.000Z", sectionId: "sec-old" },
-      ]);
-    },
-  } as InstructorRepository & {
-    users: Map<string, UserRow>;
-    instructors: Map<string, InstructorRow>;
-    audits: AuditEntry[];
-    seedTeaching: (instructorId: string) => void;
   };
 }
 
@@ -188,21 +182,22 @@ const BASE_INPUT = {
   employeeNumber: "EMP-100",
   email: "salem@uniaxis.edu.ye",
   specialization: "قواعد البيانات",
+  academicDegree: "دكتوراه",
   departmentId: "dept-it",
 };
 
 describe("خدمة الدكاترة — إنشاء الملف ومنع التكرار", () => {
-  it("إنشاء دكتور: ملف كامل بقسمه وحالته فعّال وسجل إنشاء", async () => {
+  it("إنشاء دكتور: ملف كامل بتخصصه ودرجته وقسمه وحالته على رأس العمل", async () => {
     const { repo, service } = makeService();
     const profile = await service.createInstructor(BASE_INPUT, ACTOR);
     expect(profile.employeeNumber).toBe("EMP-100");
+    expect(profile.academicDegree).toBe("دكتوراه");
     expect(profile.status).toBe("active");
     expect(profile.department?.id).toBe("dept-it");
-    expect(profile.specialization).toBe("قواعد البيانات");
     expect(repo.audits.some((a) => a.action === "instructor.created" && a.actorId === ACTOR)).toBe(true);
   });
 
-  it("رقم وظيفي مكرر يُرفض (سيناريو القبول)", async () => {
+  it("رقم وظيفي مكرر يُرفض", async () => {
     const { service } = makeService();
     await service.createInstructor(BASE_INPUT, ACTOR);
     await expect(
@@ -210,7 +205,7 @@ describe("خدمة الدكاترة — إنشاء الملف ومنع التك�
     ).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
-  it("بريد رسمي مكرر يُرفض", async () => {
+  it("ملف ثانٍ لنفس الحساب (نفس البريد) يُرفض", async () => {
     const { service } = makeService();
     await service.createInstructor(BASE_INPUT, ACTOR);
     await expect(
@@ -218,15 +213,6 @@ describe("خدمة الدكاترة — إنشاء الملف ومنع التك�
     ).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
-  it("قسم غير موجود يُرفض تحققًا", async () => {
-    const { service } = makeService();
-    await expect(
-      service.createInstructor({ ...BASE_INPUT, departmentId: "dept-x" }, ACTOR),
-    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
-  });
-});
-
-describe("خدمة الدكاترة — التعديل والبحث", () => {
   it("الرقم الوظيفي ثابت: محاولة تغييره تُرفض", async () => {
     const { service } = makeService();
     const profile = await service.createInstructor(BASE_INPUT, ACTOR);
@@ -238,98 +224,45 @@ describe("خدمة الدكاترة — التعديل والبحث", () => {
   it("تعديل جوهري ينعكس فورًا ويُسجَّل بقيمتيه القديمة والجديدة", async () => {
     const { repo, service } = makeService();
     const profile = await service.createInstructor(BASE_INPUT, ACTOR);
-    const updated = await service.updateInstructor(
-      profile.id,
-      { specialization: "الذكاء الاصطناعي" },
-      ACTOR,
-    );
-    expect(updated.specialization).toBe("الذكاء الاصطناعي");
+    await service.updateInstructor(profile.id, { academicDegree: "أستاذ مشارك" }, ACTOR);
     const fetched = await service.getInstructorById(profile.id);
-    expect(fetched.specialization).toBe("الذكاء الاصطناعي");
+    expect(fetched.academicDegree).toBe("أستاذ مشارك");
     const entry = repo.audits.find((a) => a.action === "instructor.updated");
     expect(entry?.changes).toContainEqual({
-      fieldName: "specialization",
-      oldValue: "قواعد البيانات",
-      newValue: "الذكاء الاصطناعي",
+      fieldName: "academic_degree",
+      oldValue: "دكتوراه",
+      newValue: "أستاذ مشارك",
     });
   });
+});
 
-  it("بحث بالاسم والرقم والتخصص والقسم", async () => {
+describe("خدمة الدكاترة — البحث والقسم والحالة", () => {
+  it("بحث بالاسم والرقم والتخصص والحالة والقسم مع نطاق مقيد", async () => {
     const { service } = makeService();
-    await service.createInstructor(BASE_INPUT, ACTOR);
+    const salem = await service.createInstructor(BASE_INPUT, ACTOR);
     await service.createInstructor(
       { ...BASE_INPUT, fullName: "د. منى الشريف", employeeNumber: "EMP-101", email: "mona@uniaxis.edu.ye", specialization: "الشبكات", departmentId: "dept-is" },
       ACTOR,
     );
+    await service.setInstructorStatus(salem.id, "leave", "إجازة سنوية", ACTOR);
     expect(await service.searchInstructors({ name: "سالم" })).toHaveLength(1);
     expect(await service.searchInstructors({ employeeNumber: "emp-101" })).toHaveLength(1);
     expect(await service.searchInstructors({ specialization: "شبكات" })).toHaveLength(1);
-    expect(await service.searchInstructors({ departmentId: "dept-it" })).toHaveLength(1);
-    expect(await service.searchInstructors({})).toHaveLength(2);
-  });
-});
-
-describe("خدمة الدكاترة — النقل والحالة", () => {
-  it("نقل لقسم آخر يحفظ العبء التاريخي ويُسجَّل بسببه ومنفّذه", async () => {
-    const { repo, service } = makeService();
-    const profile = await service.createInstructor(BASE_INPUT, ACTOR);
-    repo.seedTeaching(profile.id);
-    const before = await service.getTeachingLoad(profile.id);
-    expect(before.courses).toHaveLength(1);
-    const moved = await service.transferDepartment(profile.id, "dept-is", "إعادة توزيع الأعباء", ACTOR);
-    expect(moved.department?.id).toBe("dept-is");
-    const after = await service.getTeachingLoad(profile.id);
-    expect(after.courses).toEqual(before.courses);
-    const entry = repo.audits.find((a) => a.action === "instructor.department_transferred");
-    expect(entry?.actorId).toBe(ACTOR);
-    expect(entry?.changes).toContainEqual({ fieldName: "reason", oldValue: null, newValue: "إعادة توزيع الأعباء" });
+    expect(await service.searchInstructors({ status: "leave" })).toHaveLength(1);
+    expect(await service.searchInstructors({ departmentId: "dept-is" })).toHaveLength(1);
+    expect(await service.searchInstructors({ scopeDepartmentId: "dept-it" })).toHaveLength(1);
   });
 
-  it("تغيير الحالة بلا سبب يُرفض، وبسبب يُسجَّل", async () => {
+  it("تغيير الحالة بلا سبب يُرفض، وإنهاء الخدمة inactive بسبب مسجل", async () => {
     const { repo, service } = makeService();
     const profile = await service.createInstructor(BASE_INPUT, ACTOR);
-    await expect(service.setInstructorStatus(profile.id, "leave", "  ", ACTOR)).rejects.toMatchObject({
+    await expect(service.setInstructorStatus(profile.id, "inactive", "  ", ACTOR)).rejects.toMatchObject({
       code: "VALIDATION_FAILED",
     });
-    const onLeave = await service.setInstructorStatus(profile.id, "leave", "إجازة سنوية", ACTOR);
-    expect(onLeave.status).toBe("leave");
-    expect(repo.audits.some((a) => a.action === "instructor.status_changed")).toBe(true);
-  });
-});
-
-describe("خدمة الدكاترة — العبء والأهلية والتنبيهات", () => {
-  it("العبء: مقررات الفصل الحالي وشعبها وطلابها وساعات الأسبوع", async () => {
-    const { repo, service } = makeService();
-    const profile = await service.createInstructor(BASE_INPUT, ACTOR);
-    repo.seedTeaching(profile.id);
-    const load = await service.getTeachingLoad(profile.id);
-    expect(load.termId).toBe("term-1");
-    expect(load.courses).toHaveLength(1);
-    expect(load.courses[0].sections).toHaveLength(2);
-    expect(load.courses[0].students).toBe(4);
-    expect(load.weeklyHours).toBe(5);
-    expect(load.maxWeeklyHours).toBe(4);
-    expect(load.alerts.some((a) => a.code === "LOAD_EXCEEDED")).toBe(true);
-  });
-
-  it("موقوف ومنتهي الخدمة: أهلية مرفوضة؛ إجازة: تنبيه بلا رفض", async () => {
-    const { service } = makeService();
-    const profile = await service.createInstructor(BASE_INPUT, ACTOR);
-
-    await service.setInstructorStatus(profile.id, "suspended", "تحقيق إداري", ACTOR);
-    const suspended = await service.checkAssignmentEligibility(profile.id);
-    expect(suspended.eligible).toBe(false);
-    expect(suspended.alerts[0].code).toBe("SUSPENDED");
-
-    await service.setInstructorStatus(profile.id, "terminated", "انتهاء التعاقد", ACTOR);
-    const terminated = await service.checkAssignmentEligibility(profile.id);
-    expect(terminated.eligible).toBe(false);
-    expect(terminated.alerts[0].code).toBe("TERMINATED");
-
-    await service.setInstructorStatus(profile.id, "leave", "إجازة مرضية", ACTOR);
-    const onLeave = await service.checkAssignmentEligibility(profile.id);
-    expect(onLeave.eligible).toBe(true);
-    expect(onLeave.alerts.some((a) => a.code === "ON_LEAVE")).toBe(true);
+    const ended = await service.setInstructorStatus(profile.id, "inactive", "انتهاء التعاقد", ACTOR);
+    expect(ended.status).toBe("inactive");
+    const entry = repo.audits.find((a) => a.action === "instructor.status_changed");
+    expect(entry?.changes).toContainEqual({ fieldName: "reason", oldValue: null, newValue: "انتهاء التعاقد" });
   });
 
   it("قوائم الإسناد تستبعد منتهي الخدمة والتقارير تعرضهم", async () => {
@@ -339,36 +272,118 @@ describe("خدمة الدكاترة — العبء والأهلية والتنب
       { ...BASE_INPUT, fullName: "د. خالد عمر", employeeNumber: "EMP-102", email: "khaled@uniaxis.edu.ye" },
       ACTOR,
     );
-    await service.setInstructorStatus(leaving.id, "terminated", "تقاعد", ACTOR);
+    await service.setInstructorStatus(leaving.id, "inactive", "تقاعد", ACTOR);
     const forAssignment = await service.listDepartmentInstructors("dept-it", { forAssignment: true });
     expect(forAssignment.map((p) => p.id)).toEqual([staying.id]);
-    const archive = await service.listDepartmentInstructors("dept-it");
-    expect(archive).toHaveLength(2);
+    expect(await service.listDepartmentInstructors("dept-it")).toHaveLength(2);
   });
 });
 
-describe("خدمة الدكاترة — العبء المزروع والأنشطة", () => {
-  it("إسناد إضافي يتجاوز الحد يُظهر تنبيه LOAD_WOULD_EXCEED دون رفض", async () => {
-    const { repo, service } = makeService();
-    const profile = await service.createInstructor(BASE_INPUT, ACTOR);
-    repo.seedTeaching(profile.id);
-    const eligibility = await service.checkAssignmentEligibility(profile.id, 1);
-    expect(eligibility.eligible).toBe(true);
-    expect(eligibility.alerts.some((a) => a.code === "LOAD_EXCEEDED")).toBe(true);
-  });
-
-  it("تسجيل نشاط إشرافي وعرضه في الملف", async () => {
+describe("خدمة الدكاترة — إسناد المقررات", () => {
+  it("إسناد شعبة: يظهر لدى الدكتور ولدى الشعبة معًا", async () => {
     const { service } = makeService();
     const profile = await service.createInstructor(BASE_INPUT, ACTOR);
-    await service.recordActivity(
-      profile.id,
-      { type: "research_supervision", title: "إشراف على مشروع تخرج", details: "فريقان" },
-      ACTOR,
-    );
-    const activities = await service.listActivities(profile.id);
-    expect(activities).toHaveLength(1);
-    expect(activities[0].type).toBe("research_supervision");
-    expect(activities[0].title).toBe("إشراف على مشروع تخرج");
-    expect(activities[0].recordedBy).toBe(ACTOR);
+    const assigned = await service.assignSection(profile.id, "sec-1", ACTOR);
+    expect(assigned.courseCode).toBe("CS101");
+    expect(assigned.isCurrentTerm).toBe(true);
+    const courses = await service.listInstructorCourses(profile.id);
+    expect(courses).toHaveLength(1);
+    const sectionDoctors = await service.listSectionInstructors("sec-1");
+    expect(sectionDoctors.map((p) => p.id)).toEqual([profile.id]);
+  });
+
+  it("إسناد مكرر لنفس الشعبة يُرفض", async () => {
+    const { service } = makeService();
+    const profile = await service.createInstructor(BASE_INPUT, ACTOR);
+    await service.assignSection(profile.id, "sec-1", ACTOR);
+    await expect(service.assignSection(profile.id, "sec-1", ACTOR)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+  });
+
+  it("موقوف ومنتهي الخدمة: الإسناد مرفوض؛ إجازة ومنتدب: تنبيه بلا رفض", async () => {
+    const { service } = makeService();
+    const profile = await service.createInstructor(BASE_INPUT, ACTOR);
+
+    await service.setInstructorStatus(profile.id, "suspended", "تحقيق إداري", ACTOR);
+    await expect(service.assignSection(profile.id, "sec-1", ACTOR)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+
+    await service.setInstructorStatus(profile.id, "inactive", "انتهاء التعاقد", ACTOR);
+    const inactive = await service.checkAssignmentEligibility(profile.id, { sectionId: "sec-1" });
+    expect(inactive.eligible).toBe(false);
+    expect(inactive.alerts[0].code).toBe("INACTIVE");
+
+    await service.setInstructorStatus(profile.id, "leave", "إجازة مرضية", ACTOR);
+    const onLeave = await service.checkAssignmentEligibility(profile.id, { sectionId: "sec-1" });
+    expect(onLeave.eligible).toBe(true);
+    expect(onLeave.alerts.some((a) => a.code === "ON_LEAVE")).toBe(true);
+
+    await service.setInstructorStatus(profile.id, "seconded", "انتداب خارجي", ACTOR);
+    const seconded = await service.checkAssignmentEligibility(profile.id, { sectionId: "sec-1" });
+    expect(seconded.eligible).toBe(true);
+    expect(seconded.alerts.some((a) => a.code === "SECONDED")).toBe(true);
+  });
+
+  it("إسناد خارج القسم: مرفوض بلا اعتماد موثق ومسموح باعتماد مسجل", async () => {
+    const { repo, service } = makeService();
+    const profile = await service.createInstructor(BASE_INPUT, ACTOR);
+    await expect(service.assignSection(profile.id, "sec-is", ACTOR)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    const assigned = await service.assignSection(profile.id, "sec-is", ACTOR, {
+      crossDepartmentApproval: { approvedBy: "رئيس قسم نظم المعلومات", reference: "قرار 12" },
+    });
+    expect(assigned.courseCode).toBe("IS101");
+    const entry = repo.audits.find((a) => a.action === "instructor.assigned");
+    expect(entry?.changes.some((c) => c.fieldName === "cross_department_approval")).toBe(true);
+  });
+
+  it("إلغاء إسناد: يبقى في السجل التاريخي ولا يُمحى", async () => {
+    const { repo, service } = makeService();
+    const profile = await service.createInstructor(BASE_INPUT, ACTOR);
+    const assigned = await service.assignSection(profile.id, "sec-1", ACTOR);
+    await service.cancelAssignment(assigned.assignmentId, "تعديل الجدول", ACTOR);
+    const courses = await service.listInstructorCourses(profile.id);
+    expect(courses).toHaveLength(1);
+    expect(courses[0].status).toBe("cancelled");
+    expect(await service.listSectionInstructors("sec-1")).toHaveLength(0);
+    expect(repo.audits.some((a) => a.action === "instructor.assignment_cancelled")).toBe(true);
+  });
+
+  it("نقل إسناد: القديم ملغي في السجل والجديد نشط", async () => {
+    const { service } = makeService();
+    const profile = await service.createInstructor(BASE_INPUT, ACTOR);
+    const assigned = await service.assignSection(profile.id, "sec-1", ACTOR);
+    const moved = await service.transferAssignment(assigned.assignmentId, "sec-2", "موازنة الشعب", ACTOR);
+    expect(moved.sectionId).toBe("sec-2");
+    expect(moved.status).toBe("active");
+    const courses = await service.listInstructorCourses(profile.id);
+    expect(courses).toHaveLength(2);
+    expect(courses.filter((c) => c.status === "cancelled")).toHaveLength(1);
+  });
+
+  it("مقررات الدكتور مرتبة بالفصل: الحالي قبل السابق", async () => {
+    const { service } = makeService();
+    const profile = await service.createInstructor(BASE_INPUT, ACTOR);
+    await service.assignSection(profile.id, "sec-old", ACTOR);
+    await service.assignSection(profile.id, "sec-1", ACTOR);
+    const courses = await service.listInstructorCourses(profile.id);
+    expect(courses.map((c) => c.termId)).toEqual(["term-1", "term-0"]);
+    expect(courses[0].isCurrentTerm).toBe(true);
+    expect(courses[1].isCurrentTerm).toBe(false);
+  });
+
+  it("نقل الدكتور لقسم آخر يحفظ إسناداته التاريخية", async () => {
+    const { service } = makeService();
+    const profile = await service.createInstructor(BASE_INPUT, ACTOR);
+    await service.assignSection(profile.id, "sec-1", ACTOR);
+    await service.transferDepartment(profile.id, "dept-is", "إعادة توزيع", ACTOR);
+    const courses = await service.listInstructorCourses(profile.id);
+    expect(courses).toHaveLength(1);
+    expect(courses[0].status).toBe("active");
+    const fetched = await service.getInstructorById(profile.id);
+    expect(fetched.department?.id).toBe("dept-is");
   });
 });

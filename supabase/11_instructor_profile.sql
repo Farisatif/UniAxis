@@ -1,16 +1,18 @@
--- UniAxis — خدمة الدكاترة: إضافات مخطط ملف الدكتور (11)
+-- UniAxis — خدمة الدكاترة: إضافات مخطط ملف الدكتور والإسناد (11)
 -- التاريخ: 21 ديسمبر 2026
 --
--- الغرض:
--- 1) إضافة قيمتي leave وterminated إلى نوع حالة الدكتور الأكاديمية
---    (المهمة تطلب: فعّال، إجازة، موقوف مؤقتًا، منتهي الخدمة؛ والقيم
---    الحالية active/inactive/suspended).
--- 2) إضافة عمود specialization (التخصص الأكاديمي) إلى instructors.
+-- الغرض (قرار المدير 21 ديسمبر 2026):
+-- 1) إضافة قيمتي leave وseconded إلى نوع حالة الدكتور الأكاديمية
+--    (حالات الوصف: على رأس العمل active، إجازة leave، منتدب
+--    seconded؛ وتبقى suspended وinactive — منتهي الخدمة — كما هي).
+-- 2) إضافة عمودي specialization (التخصص) وacademic_degree
+--    (الدرجة العلمية) إلى instructors.
 -- 3) فهرس فريد على الرقم الوظيفي يفرض منع التكرار على مستوى قاعدة
 --    البيانات (الخدمة تتحقق أيضًا قبل الإدراج).
+-- 4) عمود status في instructor_assignments (active/cancelled) حتى
+--    يبقى الإلغاء والنقل بسجل تاريخي لا يُمحى.
 --
--- آمن لإعادة التشغيل: ADD VALUE IF NOT EXISTS وADD COLUMN IF NOT EXISTS
--- وCREATE UNIQUE INDEX IF NOT EXISTS.
+-- آمن لإعادة التشغيل: IF NOT EXISTS في كل إضافة.
 
 DO $$
 DECLARE
@@ -29,16 +31,22 @@ BEGIN
   END IF;
 
   EXECUTE format('ALTER TYPE %s ADD VALUE IF NOT EXISTS %L', status_type, 'leave');
-  EXECUTE format('ALTER TYPE %s ADD VALUE IF NOT EXISTS %L', status_type, 'terminated');
+  EXECUTE format('ALTER TYPE %s ADD VALUE IF NOT EXISTS %L', status_type, 'seconded');
 END $$;
 
 ALTER TABLE public.instructors
   ADD COLUMN IF NOT EXISTS specialization text;
 
+ALTER TABLE public.instructors
+  ADD COLUMN IF NOT EXISTS academic_degree text;
+
 CREATE UNIQUE INDEX IF NOT EXISTS instructors_employee_number_key
   ON public.instructors (employee_number);
 
--- تحقق بعد التشغيل: قيم الحالة وعمود التخصص والفهرس الفريد
+ALTER TABLE public.instructor_assignments
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active';
+
+-- تحقق بعد التشغيل: قيم الحالة والأعمدة والفهرس
 SELECT
   (SELECT string_agg(e.enumlabel, ',' ORDER BY e.enumsortorder)
      FROM pg_enum e
@@ -53,6 +61,14 @@ SELECT
     WHERE table_schema = 'public' AND table_name = 'instructors' AND column_name = 'specialization'
   ) AS specialization_column,
   EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'instructors' AND column_name = 'academic_degree'
+  ) AS academic_degree_column,
+  EXISTS (
     SELECT 1 FROM pg_indexes
     WHERE schemaname = 'public' AND indexname = 'instructors_employee_number_key'
-  ) AS employee_number_unique_index;
+  ) AS employee_number_unique_index,
+  EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'instructor_assignments' AND column_name = 'status'
+  ) AS assignment_status_column;

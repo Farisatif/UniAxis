@@ -1,17 +1,20 @@
 /**
- * خدمة الدكاترة — المرجع الموحد لبيانات الدكتور وحالته في UniAxis.
+ * خدمة الدكاترة — المرجع الموحد لبيانات الدكتور وحالته وإسناداته في UniAxis.
  *
  * تدير دورة حياة الدكتور: إنشاء الملف (اسم، رقم وظيفي فريد ثابت، بريد
- * رسمي فريد، تخصص)، التعيين في قسم أكاديمي واحد رئيس ونقله مع حفظ
- * التاريخ، الحالة الإدارية (فعّال، إجازة، موقوف مؤقتًا، منتهي الخدمة)
- * بسبب وتاريخ لكل تغيير، العبء التدريسي الأسبوعي مقابل حد القسم
- * الأقصى من الإعدادات، الأنشطة الأكاديمية والإشرافية، واستعلامات
- * جاهزة للخدمات المستهلكة (بالمعرّف وبالقسم وفحص أهلية الإسناد).
+ * رسمي فريد، تخصص، درجة علمية)، التعيين في قسم أكاديمي واحد رئيس
+ * ونقله مع حفظ التاريخ، الحالة الإدارية (على رأس العمل، إجازة،
+ * منتدب، موقوف، منتهي الخدمة) بسبب وتاريخ لكل تغيير، وإسناد
+ * المقررات بفصل وشعبة مع إلغاء ونقل بسجل تاريخي لا يُمحى، وعرض
+ * مقررات الدكتور الحالية والسابقة مرتبة بالفصل، واستعلامات جاهزة
+ * للخدمات المستهلكة (بالمعرّف وبالقسم وفحص أهلية الإسناد).
  *
- * حدود الخدمة: إسناد المقررات وجدولتها لمهام الجدولة — هنا العرض
- * والتنبيه وفحص الأهلية فقط؛ حسابات الدخول لمهام المصادقة؛ لا حذف
- * نهائيًا — إنهاء الخدمة بدلًا منه. كل تغيير جوهري يُسجَّل في
- * audit_logs/audit_changes بتاريخه وسببه ومنفّذه.
+ * حدود الخدمة (قرار المدير 21 ديسمبر 2026): حساب العبء التدريسي
+ * (النصاب) والأنشطة الأكاديمية والإشرافية خارج النطاق؛ حسابات
+ * الدخول لمهام المصادقة (صف مستخدم أساسي بلا بيانات دخول مسموح عند
+ * إنشاء الملف)؛ لا حذف نهائيًا — إنهاء الخدمة (inactive) بدلًا منه.
+ * كل تغيير جوهري يُسجَّل في audit_logs/audit_changes بتاريخه وسببه
+ * ومنفّذه.
  */
 
 import crypto from "crypto";
@@ -24,11 +27,11 @@ import {
 } from "@/lib/errors/app-error";
 import { getAdminClient } from "@/lib/supabase/admin";
 
-/** حالات الدكتور الإدارية الأربع. */
-export type InstructorStatus = "active" | "leave" | "suspended" | "terminated";
-
-/** مفتاح إعداد الحد الأقصى للعبء الأسبوعي (ساعات) في إعدادات القسم. */
-export const MAX_WEEKLY_HOURS_KEY = "instructors.max_weekly_hours";
+/**
+ * حالات الدكتور الإدارية: active على رأس العمل، leave إجازة،
+ * seconded منتدب، suspended موقوف، inactive منتهي الخدمة.
+ */
+export type InstructorStatus = "active" | "leave" | "seconded" | "suspended" | "inactive";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -45,45 +48,16 @@ export interface InstructorProfile {
   email: string;
   employeeNumber: string;
   specialization: string | null;
+  academicDegree: string | null;
   status: InstructorStatus;
   department: DepartmentRef | null;
 }
 
-export type AlertCode =
-  | "LOAD_EXCEEDED"
-  | "LOAD_WOULD_EXCEED"
-  | "ON_LEAVE"
-  | "SUSPENDED"
-  | "TERMINATED";
+export type AlertCode = "SUSPENDED" | "INACTIVE" | "ON_LEAVE" | "SECONDED" | "CROSS_DEPARTMENT" | "ALREADY_ASSIGNED";
 
 export interface InstructorAlert {
   code: AlertCode;
   message: string;
-}
-
-export interface SectionLoad {
-  sectionId: string;
-  sectionCode: string | null;
-  students: number;
-}
-
-export interface CourseLoad {
-  courseId: string;
-  code: string | null;
-  name: string;
-  sections: SectionLoad[];
-  students: number;
-}
-
-export interface TeachingLoad {
-  instructorId: string;
-  termId: string | null;
-  courses: CourseLoad[];
-  /** ساعات محاضرات الأسبوع الحالي (الاثنين–الأحد بتوقيت عدن) في الفصل الحالي. */
-  weeklyHours: number;
-  /** الحد الأقصى من إعدادات القسم، أو null إن لم يُضبط. */
-  maxWeeklyHours: number | null;
-  alerts: InstructorAlert[];
 }
 
 export interface AssignmentEligibility {
@@ -92,15 +66,23 @@ export interface AssignmentEligibility {
   alerts: InstructorAlert[];
 }
 
-export type ActivityType = "research_supervision" | "committee" | "administrative";
+export interface CrossDepartmentApproval {
+  approvedBy: string;
+  reference: string;
+}
 
-export interface InstructorActivity {
-  id: string;
-  type: ActivityType;
-  title: string;
-  details: string | null;
-  recordedBy: string | null;
-  occurredAt: string;
+export interface InstructorCourse {
+  assignmentId: string;
+  courseId: string;
+  courseCode: string | null;
+  courseTitle: string;
+  sectionId: string;
+  sectionCode: string | null;
+  termId: string;
+  termName: string;
+  termStartDate: string;
+  status: "active" | "cancelled";
+  isCurrentTerm: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -112,6 +94,7 @@ export interface InstructorRow {
   userId: string;
   employeeNumber: string;
   specialization: string | null;
+  academicDegree: string | null;
   status: string;
 }
 
@@ -119,6 +102,35 @@ export interface UserRow {
   id: string;
   fullName: string;
   email: string;
+  status: string;
+}
+
+export interface SectionRow {
+  id: string;
+  courseId: string;
+  termId: string;
+  sectionCode: string | null;
+}
+
+export interface CourseRow {
+  id: string;
+  code: string | null;
+  title: string;
+  departmentId: string | null;
+}
+
+export interface TermRow {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface AssignmentRow {
+  id: string;
+  instructorId: string;
+  sectionId: string;
+  assignmentType: string | null;
   status: string;
 }
 
@@ -135,14 +147,6 @@ export interface AuditInput {
   changes: AuditChangeInput[];
 }
 
-export interface AuditEntry {
-  id: string;
-  actorId: string | null;
-  action: string;
-  occurredAt: string;
-  changes: AuditChangeInput[];
-}
-
 export interface InstructorRepository {
   findUserByEmail(email: string): Promise<UserRow | null>;
   getUser(id: string): Promise<UserRow | null>;
@@ -155,66 +159,50 @@ export interface InstructorRepository {
     userId: string;
     employeeNumber: string;
     specialization: string;
+    academicDegree: string;
     status: InstructorStatus;
   }): Promise<InstructorRow>;
   updateInstructor(
     id: string,
-    changes: { specialization?: string; status?: InstructorStatus },
+    changes: { specialization?: string; academicDegree?: string; status?: InstructorStatus },
   ): Promise<void>;
   listInstructors(): Promise<InstructorRow[]>;
   getDepartment(id: string): Promise<DepartmentRef | null>;
   getUserDepartmentIds(userId: string): Promise<string[]>;
   setUserDepartment(userId: string, departmentId: string): Promise<void>;
   listUserIdsByDepartment(departmentId: string): Promise<string[]>;
-  getCurrentTerm(todayAden: string): Promise<{ id: string } | null>;
-  listAssignments(instructorId: string): Promise<Array<{ sectionId: string }>>;
-  listSections(ids: string[]): Promise<Array<{ id: string; courseId: string; termId: string; sectionCode: string | null }>>;
-  listCourses(ids: string[]): Promise<Array<{ id: string; code: string | null; name: string }>>;
-  countEnrolledStudents(sectionIds: string[]): Promise<Map<string, number>>;
-  listLectures(
-    instructorId: string,
-    fromIso: string,
-    toIso: string,
-  ): Promise<Array<{ startsAt: string; endsAt: string; sectionId: string }>>;
-  getSetting(key: string, scopeType: string, scopeId: string | null): Promise<unknown>;
+  getSection(id: string): Promise<SectionRow | null>;
+  getCourse(id: string): Promise<CourseRow | null>;
+  getTerm(id: string): Promise<TermRow | null>;
+  getCurrentTerm(todayAden: string): Promise<TermRow | null>;
+  createAssignment(input: { instructorId: string; sectionId: string; assignmentType: string }): Promise<AssignmentRow>;
+  getAssignment(id: string): Promise<AssignmentRow | null>;
+  setAssignmentStatus(id: string, status: "active" | "cancelled"): Promise<void>;
+  listAssignmentsByInstructor(instructorId: string): Promise<AssignmentRow[]>;
+  listAssignmentsBySection(sectionId: string): Promise<AssignmentRow[]>;
   writeAudit(input: AuditInput): Promise<void>;
-  listAudit(entityId: string, actions: string[]): Promise<AuditEntry[]>;
 }
 
 // ---------------------------------------------------------------------------
 // منطق الخدمة
 // ---------------------------------------------------------------------------
 
-/** مطابقة قيمة التخزين إلى حالة المهمة؛ inactive القديمة تُقرأ منتهي خدمة. */
 function toStatus(raw: string): InstructorStatus {
   switch (raw) {
     case "active":
-      return "active";
     case "leave":
-      return "leave";
+    case "seconded":
     case "suspended":
-      return "suspended";
-    case "terminated":
     case "inactive":
-      return "terminated";
+      return raw;
     default:
       return "suspended";
   }
 }
 
-/** نافذة الأسبوع الحالي (الاثنين 00:00 – الأحد 24:00) بتوقيت عدن UTC+3. */
-export function adenWeekWindow(now: Date): { start: Date; end: Date; todayAden: string } {
-  const aden = new Date(now.getTime() + 3 * 3_600_000);
-  const mondayOffset = (aden.getUTCDay() + 6) % 7;
-  const mondayUtc = Date.UTC(
-    aden.getUTCFullYear(),
-    aden.getUTCMonth(),
-    aden.getUTCDate() - mondayOffset,
-  );
-  const start = new Date(mondayUtc - 3 * 3_600_000);
-  const end = new Date(start.getTime() + 7 * 24 * 3_600_000);
-  const todayAden = aden.toISOString().slice(0, 10);
-  return { start, end, todayAden };
+/** تاريخ اليوم بتوقيت عدن (UTC+3) بصيغة ISO. */
+export function adenToday(now: Date): string {
+  return new Date(now.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
 }
 
 function requireFields(input: Record<string, unknown>, fields: string[]): void {
@@ -250,6 +238,7 @@ export function createInstructorService(
       email: user.email,
       employeeNumber: row.employeeNumber,
       specialization: row.specialization,
+      academicDegree: row.academicDegree,
       status: toStatus(row.status),
       department,
     };
@@ -263,83 +252,98 @@ export function createInstructorService(
     return row;
   }
 
-  async function maxWeeklyHours(departmentId: string | null): Promise<number | null> {
-    const read = async (scopeType: string, scopeId: string | null): Promise<number | null> => {
-      const value = await repo.getSetting(MAX_WEEKLY_HOURS_KEY, scopeType, scopeId);
-      return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
-    };
-    if (departmentId) {
-      const departmentValue = await read("department", departmentId);
-      if (departmentValue !== null) {
-        return departmentValue;
+  async function eligibilityFor(
+    profile: InstructorProfile,
+    sectionId?: string,
+    approval?: CrossDepartmentApproval,
+  ): Promise<AssignmentEligibility> {
+    const alerts: InstructorAlert[] = [];
+    if (profile.status === "suspended") {
+      alerts.push({ code: "SUSPENDED", message: "الدكتور موقوف — لا تُسند له مقررات جديدة" });
+      return { instructorId: profile.id, eligible: false, alerts };
+    }
+    if (profile.status === "inactive") {
+      alerts.push({ code: "INACTIVE", message: "الدكتور منتهي الخدمة — لا تُسند له مقررات جديدة" });
+      return { instructorId: profile.id, eligible: false, alerts };
+    }
+    if (profile.status === "leave") {
+      alerts.push({ code: "ON_LEAVE", message: "الدكتور في إجازة — إسناد مقرر له يحتاج انتباهًا" });
+    }
+    if (profile.status === "seconded") {
+      alerts.push({ code: "SECONDED", message: "الدكتور منتدب — إسناد مقرر له يحتاج انتباهًا" });
+    }
+    if (sectionId) {
+      const section = await repo.getSection(sectionId);
+      if (!section) {
+        throw notFound();
+      }
+      const assignments = await repo.listAssignmentsByInstructor(profile.id);
+      if (assignments.some((a) => a.sectionId === sectionId && a.status === "active")) {
+        alerts.push({ code: "ALREADY_ASSIGNED", message: "الدكتور مسند إلى هذه الشعبة أصلًا" });
+        return { instructorId: profile.id, eligible: false, alerts };
+      }
+      const course = await repo.getCourse(section.courseId);
+      const courseDepartmentId = course?.departmentId ?? null;
+      if (
+        courseDepartmentId !== null &&
+        profile.department !== null &&
+        courseDepartmentId !== profile.department.id
+      ) {
+        const hasApproval =
+          approval !== undefined &&
+          approval.approvedBy.trim().length > 0 &&
+          approval.reference.trim().length > 0;
+        if (!hasApproval) {
+          alerts.push({
+            code: "CROSS_DEPARTMENT",
+            message: "إسناد مقرر من قسم مختلف مرفوض إلا باعتماد موثق",
+          });
+          return { instructorId: profile.id, eligible: false, alerts };
+        }
       }
     }
-    return read("global", null);
+    return { instructorId: profile.id, eligible: true, alerts };
   }
 
-  async function computeLoad(profile: InstructorProfile): Promise<TeachingLoad> {
-    const { start, end, todayAden } = adenWeekWindow(now());
-    const term = await repo.getCurrentTerm(todayAden);
-    const assignments = await repo.listAssignments(profile.id);
-    const sectionIds = assignments.map((a) => a.sectionId);
-    const sections = await repo.listSections(sectionIds);
-    const termSections = term ? sections.filter((s) => s.termId === term.id) : [];
-    const courses = await repo.listCourses([...new Set(termSections.map((s) => s.courseId))]);
-    const courseById = new Map(courses.map((c) => [c.id, c]));
-    const studentCounts = await repo.countEnrolledStudents(termSections.map((s) => s.id));
-
-    const courseLoads: CourseLoad[] = [];
-    for (const course of courses) {
-      const ownSections = termSections.filter((s) => s.courseId === course.id);
-      if (ownSections.length === 0) continue;
-      const sectionLoads = ownSections.map((s) => ({
-        sectionId: s.id,
-        sectionCode: s.sectionCode,
-        students: studentCounts.get(s.id) ?? 0,
-      }));
-      courseLoads.push({
+  async function coursesOf(instructorId: string): Promise<InstructorCourse[]> {
+    const assignments = await repo.listAssignmentsByInstructor(instructorId);
+    const currentTerm = await repo.getCurrentTerm(adenToday(now()));
+    const courses: InstructorCourse[] = [];
+    for (const assignment of assignments) {
+      const section = await repo.getSection(assignment.sectionId);
+      if (!section) continue;
+      const course = await repo.getCourse(section.courseId);
+      const term = await repo.getTerm(section.termId);
+      if (!course || !term) continue;
+      courses.push({
+        assignmentId: assignment.id,
         courseId: course.id,
-        code: course.code,
-        name: course.name,
-        sections: sectionLoads,
-        students: sectionLoads.reduce((sum, s) => sum + s.students, 0),
+        courseCode: course.code,
+        courseTitle: course.title,
+        sectionId: section.id,
+        sectionCode: section.sectionCode,
+        termId: term.id,
+        termName: term.name,
+        termStartDate: term.startDate,
+        status: assignment.status === "cancelled" ? "cancelled" : "active",
+        isCurrentTerm: currentTerm !== null && term.id === currentTerm.id,
       });
     }
-    void courseById;
-
-    const lectures = await repo.listLectures(profile.id, start.toISOString(), end.toISOString());
-    const termSectionIds = new Set(termSections.map((s) => s.id));
-    const weeklyMinutes = lectures
-      .filter((l) => termSectionIds.has(l.sectionId))
-      .reduce((sum, l) => sum + Math.max(0, (Date.parse(l.endsAt) - Date.parse(l.startsAt)) / 60_000), 0);
-    const weeklyHours = Math.round((weeklyMinutes / 60) * 100) / 100;
-
-    const max = await maxWeeklyHours(profile.department?.id ?? null);
-    const alerts: InstructorAlert[] = [];
-    if (max !== null && weeklyHours > max) {
-      alerts.push({
-        code: "LOAD_EXCEEDED",
-        message: `تجاوز العبء التدريسي الأسبوعي (${weeklyHours} ساعة) الحد الأقصى المعتمد (${max} ساعة)`,
-      });
-    }
-    return {
-      instructorId: profile.id,
-      termId: term?.id ?? null,
-      courses: courseLoads,
-      weeklyHours,
-      maxWeeklyHours: max,
-      alerts,
-    };
+    return courses.sort((a, b) => {
+      if (a.termStartDate !== b.termStartDate) return a.termStartDate < b.termStartDate ? 1 : -1;
+      return (a.courseCode ?? "") < (b.courseCode ?? "") ? -1 : 1;
+    });
   }
 
   return {
-    /** إنشاء ملف دكتور: رقم وظيفي وبريد فريدان، وقسم رئيس واحد. */
+    /** إنشاء ملف دكتور: رقم وظيفي وبريد فريدان، ملف واحد لكل حساب، وقسم رئيس واحد. */
     async createInstructor(
       input: {
         fullName: string;
         employeeNumber: string;
         email: string;
         specialization: string;
+        academicDegree: string;
         departmentId: string;
       },
       actorId: string,
@@ -349,6 +353,7 @@ export function createInstructorService(
         "employeeNumber",
         "email",
         "specialization",
+        "academicDegree",
         "departmentId",
       ]);
       const email = input.email.trim().toLowerCase();
@@ -364,7 +369,7 @@ export function createInstructorService(
       }
       let user = await repo.findUserByEmail(email);
       if (user && (await repo.findInstructorByUserId(user.id))) {
-        throw conflict("البريد الرسمي مستخدم لدكتور آخر");
+        throw conflict("لهذا الحساب ملف دكتور قائم — لا يُنشأ ملفان لحساب واحد");
       }
       if (!user) {
         user = await repo.createUser({ fullName: input.fullName.trim(), email });
@@ -373,6 +378,7 @@ export function createInstructorService(
         userId: user.id,
         employeeNumber: input.employeeNumber.trim(),
         specialization: input.specialization.trim(),
+        academicDegree: input.academicDegree.trim(),
         status: "active",
       });
       await repo.setUserDepartment(user.id, department.id);
@@ -392,7 +398,13 @@ export function createInstructorService(
     /** تعديل بيانات الملف؛ الرقم الوظيفي ثابت، والتغييرات الجوهرية تُسجَّل. */
     async updateInstructor(
       id: string,
-      changes: { fullName?: string; email?: string; specialization?: string; employeeNumber?: string },
+      changes: {
+        fullName?: string;
+        email?: string;
+        specialization?: string;
+        academicDegree?: string;
+        employeeNumber?: string;
+      },
       actorId: string,
     ): Promise<InstructorProfile> {
       const row = await mustGetInstructor(id);
@@ -400,7 +412,9 @@ export function createInstructorService(
         changes.employeeNumber !== undefined &&
         changes.employeeNumber.trim() !== row.employeeNumber
       ) {
-        throw validationError([{ field: "employeeNumber", code: "IMMUTABLE", message: "الرقم الوظيفي ثابت لا يتغير بعد الإنشاء" }]);
+        throw validationError([
+          { field: "employeeNumber", code: "IMMUTABLE", message: "الرقم الوظيفي ثابت لا يتغير بعد الإنشاء" },
+        ]);
       }
       const user = await repo.getUser(row.userId);
       if (!user) {
@@ -429,17 +443,31 @@ export function createInstructorService(
       if (Object.keys(userChanges).length > 0) {
         await repo.updateUser(user.id, userChanges);
       }
+      const instructorChanges: { specialization?: string; academicDegree?: string } = {};
       if (
         changes.specialization !== undefined &&
         changes.specialization.trim() !== (row.specialization ?? "")
       ) {
-        const oldSpecialization = row.specialization;
-        await repo.updateInstructor(id, { specialization: changes.specialization.trim() });
+        instructorChanges.specialization = changes.specialization.trim();
         auditChanges.push({
           fieldName: "specialization",
-          oldValue: oldSpecialization,
-          newValue: changes.specialization.trim(),
+          oldValue: row.specialization,
+          newValue: instructorChanges.specialization,
         });
+      }
+      if (
+        changes.academicDegree !== undefined &&
+        changes.academicDegree.trim() !== (row.academicDegree ?? "")
+      ) {
+        instructorChanges.academicDegree = changes.academicDegree.trim();
+        auditChanges.push({
+          fieldName: "academic_degree",
+          oldValue: row.academicDegree,
+          newValue: instructorChanges.academicDegree,
+        });
+      }
+      if (Object.keys(instructorChanges).length > 0) {
+        await repo.updateInstructor(id, instructorChanges);
       }
       if (auditChanges.length > 0) {
         await repo.writeAudit({ actorId, action: "instructor.updated", entityId: id, changes: auditChanges });
@@ -447,12 +475,17 @@ export function createInstructorService(
       return toProfile(await mustGetInstructor(id));
     },
 
-    /** بحث بالاسم أو الرقم الوظيفي أو التخصص أو القسم (مطابقة جزئية). */
+    /**
+     * بحث بالاسم أو الرقم الوظيفي أو التخصص، وتصفية بالقسم والحالة.
+     * نطاق قسم اختياري يقيّد الاستعلامات الإدارية بقسم المنفّذ.
+     */
     async searchInstructors(criteria: {
       name?: string;
       employeeNumber?: string;
       specialization?: string;
       departmentId?: string;
+      status?: InstructorStatus;
+      scopeDepartmentId?: string;
     }): Promise<InstructorProfile[]> {
       const rows = await repo.listInstructors();
       const profiles: InstructorProfile[] = [];
@@ -467,12 +500,15 @@ export function createInstructorService(
             match(p.fullName, criteria.name) &&
             match(p.employeeNumber, criteria.employeeNumber) &&
             match(p.specialization, criteria.specialization) &&
-            (criteria.departmentId === undefined || p.department?.id === criteria.departmentId),
+            (criteria.departmentId === undefined || p.department?.id === criteria.departmentId) &&
+            (criteria.status === undefined || p.status === criteria.status) &&
+            (criteria.scopeDepartmentId === undefined ||
+              p.department?.id === criteria.scopeDepartmentId),
         )
         .slice(0, 50);
     },
 
-    /** نقل الدكتور لقسم آخر: التاريخ والعبء السابق محفوظان، والنقل مسجل بسببه. */
+    /** نقل الدكتور لقسم آخر: الإسنادات والتاريخ محفوظة، والنقل مسجل بسببه. */
     async transferDepartment(
       id: string,
       departmentId: string,
@@ -503,7 +539,7 @@ export function createInstructorService(
       return toProfile(row);
     },
 
-    /** ضبط الحالة الإدارية بسبب مسجل؛ إنهاء الخدمة بدل الحذف. */
+    /** ضبط الحالة الإدارية بسبب مسجل؛ إنهاء الخدمة (inactive) بدل الحذف. */
     async setInstructorStatus(
       id: string,
       status: InstructorStatus,
@@ -529,10 +565,10 @@ export function createInstructorService(
       return toProfile(await mustGetInstructor(id));
     },
 
-    /** استعلام بالمعرّف للخدمات المستهلكة: البيانات والحالة والقسم والعبء. */
-    async getInstructorById(id: string): Promise<InstructorProfile & { load: TeachingLoad }> {
+    /** استعلام بالمعرّف للخدمات المستهلكة: البيانات والحالة والقسم والمقررات. */
+    async getInstructorById(id: string): Promise<InstructorProfile & { courses: InstructorCourse[] }> {
       const profile = await toProfile(await mustGetInstructor(id));
-      return { ...profile, load: await computeLoad(profile) };
+      return { ...profile, courses: await coursesOf(id) };
     },
 
     /** قائمة دكاترة قسم بحالاتهم؛ قوائم الإسناد تستبعد منتهي الخدمة. */
@@ -553,100 +589,159 @@ export function createInstructorService(
         }
       }
       return options.forAssignment
-        ? profiles.filter((p) => p.status !== "terminated")
+        ? profiles.filter((p) => p.status !== "inactive")
         : profiles;
     },
 
-    /** العبء التدريسي للفصل الحالي مع تنبيه التجاوز. */
-    async getTeachingLoad(id: string): Promise<TeachingLoad> {
-      const profile = await toProfile(await mustGetInstructor(id));
-      return computeLoad(profile);
-    },
-
     /**
-     * فحص أهلية الإسناد لمهام الجدولة: الموقوف ومنتهي الخدمة مرفوضان،
-     * والإجازة وتجاوز العبء تنبيهان لا رفض.
+     * فحص أهلية الإسناد لمهام الجدولة: رفض للموقوف ومنتهي الخدمة
+     * وللإسناد خارج القسم بلا اعتماد موثق وللإسناد المكرر، وتنبيه
+     * للإجازة والانتداب.
      */
     async checkAssignmentEligibility(
       id: string,
-      additionalWeeklyHours = 0,
+      options: { sectionId?: string; crossDepartmentApproval?: CrossDepartmentApproval } = {},
     ): Promise<AssignmentEligibility> {
       const profile = await toProfile(await mustGetInstructor(id));
-      const alerts: InstructorAlert[] = [];
-      if (profile.status === "suspended") {
-        alerts.push({ code: "SUSPENDED", message: "الدكتور موقوف مؤقتًا — لا تُسند له مقررات جديدة" });
-        return { instructorId: id, eligible: false, alerts };
+      return eligibilityFor(profile, options.sectionId, options.crossDepartmentApproval);
+    },
+
+    /** إسناد شعبة (بفصلها) إلى دكتور بعد فحص الأهلية، مع تسجيل الإسناد. */
+    async assignSection(
+      instructorId: string,
+      sectionId: string,
+      actorId: string,
+      options: { assignmentType?: string; crossDepartmentApproval?: CrossDepartmentApproval } = {},
+    ): Promise<InstructorCourse> {
+      const profile = await toProfile(await mustGetInstructor(instructorId));
+      const eligibility = await eligibilityFor(profile, sectionId, options.crossDepartmentApproval);
+      if (!eligibility.eligible) {
+        throw conflict(eligibility.alerts[0]?.message ?? "الدكتور غير مؤهل لهذا الإسناد");
       }
-      if (profile.status === "terminated") {
-        alerts.push({ code: "TERMINATED", message: "الدكتور منتهي الخدمة — لا تُسند له مقررات جديدة" });
-        return { instructorId: id, eligible: false, alerts };
+      const section = await repo.getSection(sectionId);
+      if (!section) {
+        throw notFound();
       }
-      if (profile.status === "leave") {
-        alerts.push({ code: "ON_LEAVE", message: "الدكتور في إجازة — إسناد مقرر له يحتاج انتباهًا" });
-      }
-      const load = await computeLoad(profile);
-      alerts.push(...load.alerts);
-      if (
-        load.maxWeeklyHours !== null &&
-        load.weeklyHours + additionalWeeklyHours > load.maxWeeklyHours &&
-        !alerts.some((a) => a.code === "LOAD_EXCEEDED")
-      ) {
-        alerts.push({
-          code: "LOAD_WOULD_EXCEED",
-          message: `الإسناد الجديد سيجعل العبء (${load.weeklyHours + additionalWeeklyHours} ساعة) يتجاوز الحد الأقصى (${load.maxWeeklyHours} ساعة)`,
+      const assignment = await repo.createAssignment({
+        instructorId,
+        sectionId,
+        assignmentType: options.assignmentType?.trim() || "primary",
+      });
+      const changes: AuditChangeInput[] = [
+        { fieldName: "assignment_id", oldValue: null, newValue: assignment.id },
+        { fieldName: "section_id", oldValue: null, newValue: sectionId },
+        { fieldName: "course_id", oldValue: null, newValue: section.courseId },
+        { fieldName: "term_id", oldValue: null, newValue: section.termId },
+      ];
+      if (options.crossDepartmentApproval) {
+        changes.push({
+          fieldName: "cross_department_approval",
+          oldValue: null,
+          newValue: `${options.crossDepartmentApproval.approvedBy}: ${options.crossDepartmentApproval.reference}`,
         });
       }
-      return { instructorId: id, eligible: true, alerts };
-    },
-
-    /** تسجيل نشاط أكاديمي أو إشرافي في ملف الدكتور. */
-    async recordActivity(
-      id: string,
-      activity: { type: ActivityType; title: string; details?: string },
-      actorId: string,
-    ): Promise<InstructorActivity> {
-      requireFields(activity as unknown as Record<string, unknown>, ["type", "title"]);
-      await mustGetInstructor(id);
+      for (const alert of eligibility.alerts) {
+        changes.push({ fieldName: "alert", oldValue: null, newValue: alert.code });
+      }
       await repo.writeAudit({
         actorId,
-        action: "instructor.activity_recorded",
-        entityId: id,
-        changes: [
-          { fieldName: "activity_type", oldValue: null, newValue: activity.type },
-          { fieldName: "title", oldValue: null, newValue: activity.title.trim() },
-          { fieldName: "details", oldValue: null, newValue: activity.details?.trim() ?? null },
-        ],
+        action: "instructor.assigned",
+        entityId: instructorId,
+        changes,
       });
-      const entries = await repo.listAudit(id, ["instructor.activity_recorded"]);
-      const last = entries[entries.length - 1];
-      return {
-        id: last?.id ?? "",
-        type: activity.type,
-        title: activity.title.trim(),
-        details: activity.details?.trim() ?? null,
-        recordedBy: actorId,
-        occurredAt: last?.occurredAt ?? now().toISOString(),
-      };
+      const courses = await coursesOf(instructorId);
+      const created = courses.find((c) => c.assignmentId === assignment.id);
+      if (!created) {
+        throw internalError();
+      }
+      return created;
     },
 
-    /** أنشطة الدكتور المسجلة، الأحدث أولًا. */
-    async listActivities(id: string): Promise<InstructorActivity[]> {
-      await mustGetInstructor(id);
-      const entries = await repo.listAudit(id, ["instructor.activity_recorded"]);
-      return entries
-        .map((entry) => {
-          const field = (name: string) =>
-            entry.changes.find((c) => c.fieldName === name)?.newValue ?? null;
-          return {
-            id: entry.id,
-            type: (field("activity_type") ?? "administrative") as ActivityType,
-            title: field("title") ?? "",
-            details: field("details"),
-            recordedBy: entry.actorId,
-            occurredAt: entry.occurredAt,
-          };
-        })
-        .reverse();
+    /** إلغاء إسناد: يبقى في السجل التاريخي بحالة ملغي ولا يُمحى. */
+    async cancelAssignment(assignmentId: string, reason: string, actorId: string): Promise<void> {
+      requireFields({ reason } as Record<string, unknown>, ["reason"]);
+      const assignment = await repo.getAssignment(assignmentId);
+      if (!assignment) {
+        throw notFound();
+      }
+      if (assignment.status === "cancelled") {
+        throw conflict("الإسناد ملغي أصلًا");
+      }
+      await repo.setAssignmentStatus(assignmentId, "cancelled");
+      await repo.writeAudit({
+        actorId,
+        action: "instructor.assignment_cancelled",
+        entityId: assignment.instructorId,
+        changes: [
+          { fieldName: "assignment_id", oldValue: null, newValue: assignmentId },
+          { fieldName: "section_id", oldValue: null, newValue: assignment.sectionId },
+          { fieldName: "status", oldValue: "active", newValue: "cancelled" },
+          { fieldName: "reason", oldValue: null, newValue: reason.trim() },
+        ],
+      });
+    },
+
+    /** نقل إسناد لشعبة أخرى: القديم يبقى ملغيًا في السجل والجديد نشط. */
+    async transferAssignment(
+      assignmentId: string,
+      newSectionId: string,
+      reason: string,
+      actorId: string,
+      options: { crossDepartmentApproval?: CrossDepartmentApproval } = {},
+    ): Promise<InstructorCourse> {
+      requireFields({ reason } as Record<string, unknown>, ["reason"]);
+      const assignment = await repo.getAssignment(assignmentId);
+      if (!assignment) {
+        throw notFound();
+      }
+      if (assignment.status === "cancelled") {
+        throw conflict("الإسناد ملغي أصلًا — لا يُنقل");
+      }
+      const profile = await toProfile(await mustGetInstructor(assignment.instructorId));
+      const eligibility = await eligibilityFor(profile, newSectionId, options.crossDepartmentApproval);
+      if (!eligibility.eligible) {
+        throw conflict(eligibility.alerts[0]?.message ?? "الدكتور غير مؤهل لهذا الإسناد");
+      }
+      await this.cancelAssignment(assignmentId, reason, actorId);
+      const created = await this.assignSection(assignment.instructorId, newSectionId, actorId, {
+        assignmentType: assignment.assignmentType ?? "primary",
+        crossDepartmentApproval: options.crossDepartmentApproval,
+      });
+      await repo.writeAudit({
+        actorId,
+        action: "instructor.assignment_transferred",
+        entityId: assignment.instructorId,
+        changes: [
+          { fieldName: "from_assignment_id", oldValue: null, newValue: assignmentId },
+          { fieldName: "to_assignment_id", oldValue: null, newValue: created.assignmentId },
+          { fieldName: "reason", oldValue: null, newValue: reason.trim() },
+        ],
+      });
+      return created;
+    },
+
+    /** مقررات الدكتور الحالية والسابقة مرتبة بالفصل (الأحدث أولًا). */
+    async listInstructorCourses(instructorId: string): Promise<InstructorCourse[]> {
+      await mustGetInstructor(instructorId);
+      return coursesOf(instructorId);
+    },
+
+    /** دكاترة شعبة المسندون نشطًا — الإسناد ظاهر لدى المقرر كما لدى الدكتور. */
+    async listSectionInstructors(sectionId: string): Promise<InstructorProfile[]> {
+      const section = await repo.getSection(sectionId);
+      if (!section) {
+        throw notFound();
+      }
+      const assignments = await repo.listAssignmentsBySection(sectionId);
+      const profiles: InstructorProfile[] = [];
+      for (const assignment of assignments) {
+        if (assignment.status !== "active") continue;
+        const row = await repo.getInstructor(assignment.instructorId);
+        if (row) {
+          profiles.push(await toProfile(row));
+        }
+      }
+      return profiles;
     },
   };
 }
@@ -660,6 +755,8 @@ export type InstructorService = ReturnType<typeof createInstructorService>;
 function fail(error: unknown): never {
   throw internalError(undefined, error);
 }
+
+const INSTRUCTOR_SELECT = "id, user_id, employee_number, specialization, academic_degree, academic_status";
 
 export const supabaseInstructorRepository: InstructorRepository = {
   async findUserByEmail(email) {
@@ -702,7 +799,7 @@ export const supabaseInstructorRepository: InstructorRepository = {
   async findInstructorByEmployeeNumber(employeeNumber) {
     const { data, error } = await getAdminClient()
       .from("instructors")
-      .select("id, user_id, employee_number, specialization, academic_status")
+      .select(INSTRUCTOR_SELECT)
       .eq("employee_number", employeeNumber)
       .maybeSingle();
     if (error) fail(error);
@@ -711,7 +808,7 @@ export const supabaseInstructorRepository: InstructorRepository = {
   async findInstructorByUserId(userId) {
     const { data, error } = await getAdminClient()
       .from("instructors")
-      .select("id, user_id, employee_number, specialization, academic_status")
+      .select(INSTRUCTOR_SELECT)
       .eq("user_id", userId)
       .maybeSingle();
     if (error) fail(error);
@@ -720,7 +817,7 @@ export const supabaseInstructorRepository: InstructorRepository = {
   async getInstructor(id) {
     const { data, error } = await getAdminClient()
       .from("instructors")
-      .select("id, user_id, employee_number, specialization, academic_status")
+      .select(INSTRUCTOR_SELECT)
       .eq("id", id)
       .maybeSingle();
     if (error) fail(error);
@@ -733,6 +830,7 @@ export const supabaseInstructorRepository: InstructorRepository = {
       user_id: input.userId,
       employee_number: input.employeeNumber,
       specialization: input.specialization,
+      academic_degree: input.academicDegree,
       academic_status: input.status,
     });
     if (error) fail(error);
@@ -741,20 +839,20 @@ export const supabaseInstructorRepository: InstructorRepository = {
       userId: input.userId,
       employeeNumber: input.employeeNumber,
       specialization: input.specialization,
+      academicDegree: input.academicDegree,
       status: input.status,
     };
   },
   async updateInstructor(id, changes) {
     const patch: Record<string, string> = {};
     if (changes.specialization !== undefined) patch.specialization = changes.specialization;
+    if (changes.academicDegree !== undefined) patch.academic_degree = changes.academicDegree;
     if (changes.status !== undefined) patch.academic_status = changes.status;
     const { error } = await getAdminClient().from("instructors").update(patch).eq("id", id);
     if (error) fail(error);
   },
   async listInstructors() {
-    const { data, error } = await getAdminClient()
-      .from("instructors")
-      .select("id, user_id, employee_number, specialization, academic_status");
+    const { data, error } = await getAdminClient().from("instructors").select(INSTRUCTOR_SELECT);
     if (error) fail(error);
     return ((data ?? []) as Array<Record<string, unknown>>).map(mapInstructor);
   },
@@ -797,92 +895,111 @@ export const supabaseInstructorRepository: InstructorRepository = {
     if (error) fail(error);
     return ((data ?? []) as Array<{ user_id: string }>).map((r) => r.user_id);
   },
-  async getCurrentTerm(todayAden) {
-    const { data, error } = await getAdminClient()
-      .from("academic_terms")
-      .select("id, start_date, end_date")
-      .order("start_date", { ascending: false });
-    if (error) fail(error);
-    const terms = (data ?? []) as Array<{ id: string; start_date: string; end_date: string }>;
-    const containing = terms.find((t) => t.start_date <= todayAden && todayAden <= t.end_date);
-    if (containing) return { id: containing.id };
-    const started = terms.find((t) => t.start_date <= todayAden);
-    return started ? { id: started.id } : null;
-  },
-  async listAssignments(instructorId) {
-    const { data, error } = await getAdminClient()
-      .from("instructor_assignments")
-      .select("section_id")
-      .eq("instructor_id", instructorId);
-    if (error) fail(error);
-    return ((data ?? []) as Array<{ section_id: string }>).map((r) => ({ sectionId: r.section_id }));
-  },
-  async listSections(ids) {
-    if (ids.length === 0) return [];
+  async getSection(id) {
     const { data, error } = await getAdminClient()
       .from("course_sections")
       .select("id, course_id, term_id, section_code")
-      .in("id", ids);
+      .eq("id", id)
+      .maybeSingle();
     if (error) fail(error);
-    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
-      id: String(r.id),
-      courseId: String(r.course_id),
-      termId: String(r.term_id),
-      sectionCode: (r.section_code as string | null) ?? null,
-    }));
+    return data
+      ? {
+          id: data.id,
+          courseId: data.course_id,
+          termId: data.term_id,
+          sectionCode: data.section_code ?? null,
+        }
+      : null;
   },
-  async listCourses(ids) {
-    if (ids.length === 0) return [];
+  async getCourse(id) {
     const { data, error } = await getAdminClient()
       .from("courses")
-      .select("id, code, name")
-      .in("id", ids);
+      .select("id, course_code, title, department_id")
+      .eq("id", id)
+      .maybeSingle();
     if (error) fail(error);
-    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
-      id: String(r.id),
-      code: (r.code as string | null) ?? null,
-      name: String(r.name),
-    }));
+    return data
+      ? {
+          id: data.id,
+          code: data.course_code ?? null,
+          title: data.title,
+          departmentId: data.department_id ?? null,
+        }
+      : null;
   },
-  async countEnrolledStudents(sectionIds) {
-    const counts = new Map<string, number>();
-    if (sectionIds.length === 0) return counts;
+  async getTerm(id) {
     const { data, error } = await getAdminClient()
-      .from("student_enrollments")
-      .select("section_id, status")
-      .in("section_id", sectionIds);
+      .from("academic_terms")
+      .select("id, name, start_date, end_date")
+      .eq("id", id)
+      .maybeSingle();
     if (error) fail(error);
-    for (const row of (data ?? []) as Array<{ section_id: string; status: string }>) {
-      if (row.status === "enrolled") {
-        counts.set(row.section_id, (counts.get(row.section_id) ?? 0) + 1);
-      }
-    }
-    return counts;
+    return data
+      ? { id: data.id, name: data.name, startDate: data.start_date, endDate: data.end_date }
+      : null;
   },
-  async listLectures(instructorId, fromIso, toIso) {
+  async getCurrentTerm(todayAden) {
     const { data, error } = await getAdminClient()
-      .from("lectures")
-      .select("starts_at, ends_at, section_id")
-      .eq("instructor_id", instructorId)
-      .gte("starts_at", fromIso)
-      .lt("starts_at", toIso);
+      .from("academic_terms")
+      .select("id, name, start_date, end_date")
+      .order("start_date", { ascending: false });
     if (error) fail(error);
-    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
-      startsAt: String(r.starts_at),
-      endsAt: String(r.ends_at),
-      sectionId: String(r.section_id),
-    }));
+    const terms = (data ?? []) as Array<{ id: string; name: string; start_date: string; end_date: string }>;
+    const containing = terms.find((t) => t.start_date <= todayAden && todayAden <= t.end_date);
+    const picked = containing ?? terms.find((t) => t.start_date <= todayAden);
+    return picked
+      ? { id: picked.id, name: picked.name, startDate: picked.start_date, endDate: picked.end_date }
+      : null;
   },
-  async getSetting(key, scopeType, scopeId) {
-    let query = getAdminClient()
-      .from("system_settings")
-      .select("setting_value")
-      .eq("setting_key", key)
-      .eq("scope_type", scopeType);
-    query = scopeId === null ? query.is("scope_id", null) : query.eq("scope_id", scopeId);
-    const { data, error } = await query.maybeSingle();
+  async createAssignment(input) {
+    const id = crypto.randomUUID();
+    const { error } = await getAdminClient().from("instructor_assignments").insert({
+      id,
+      instructor_id: input.instructorId,
+      section_id: input.sectionId,
+      assignment_type: input.assignmentType,
+      status: "active",
+    });
     if (error) fail(error);
-    return data ? (data as { setting_value: unknown }).setting_value : null;
+    return {
+      id,
+      instructorId: input.instructorId,
+      sectionId: input.sectionId,
+      assignmentType: input.assignmentType,
+      status: "active",
+    };
+  },
+  async getAssignment(id) {
+    const { data, error } = await getAdminClient()
+      .from("instructor_assignments")
+      .select("id, instructor_id, section_id, assignment_type, status")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) fail(error);
+    return data ? mapAssignment(data) : null;
+  },
+  async setAssignmentStatus(id, status) {
+    const { error } = await getAdminClient()
+      .from("instructor_assignments")
+      .update({ status })
+      .eq("id", id);
+    if (error) fail(error);
+  },
+  async listAssignmentsByInstructor(instructorId) {
+    const { data, error } = await getAdminClient()
+      .from("instructor_assignments")
+      .select("id, instructor_id, section_id, assignment_type, status")
+      .eq("instructor_id", instructorId);
+    if (error) fail(error);
+    return ((data ?? []) as Array<Record<string, unknown>>).map(mapAssignment);
+  },
+  async listAssignmentsBySection(sectionId) {
+    const { data, error } = await getAdminClient()
+      .from("instructor_assignments")
+      .select("id, instructor_id, section_id, assignment_type, status")
+      .eq("section_id", sectionId);
+    if (error) fail(error);
+    return ((data ?? []) as Array<Record<string, unknown>>).map(mapAssignment);
   },
   async writeAudit(input) {
     const supabase = getAdminClient();
@@ -910,45 +1027,6 @@ export const supabaseInstructorRepository: InstructorRepository = {
       if (changesError) fail(changesError);
     }
   },
-  async listAudit(entityId, actions) {
-    const supabase = getAdminClient();
-    const { data, error } = await supabase
-      .from("audit_logs")
-      .select("id, actor_id, action, occurred_at")
-      .eq("entity_type", "instructor")
-      .eq("entity_id", entityId)
-      .in("action", actions)
-      .order("occurred_at", { ascending: true });
-    if (error) fail(error);
-    const logs = (data ?? []) as Array<Record<string, unknown>>;
-    if (logs.length === 0) return [];
-    const { data: changeRows, error: changesError } = await supabase
-      .from("audit_changes")
-      .select("audit_log_id, field_name, old_value, new_value")
-      .in(
-        "audit_log_id",
-        logs.map((l) => String(l.id)),
-      );
-    if (changesError) fail(changesError);
-    const byLog = new Map<string, AuditChangeInput[]>();
-    for (const row of (changeRows ?? []) as Array<Record<string, unknown>>) {
-      const key = String(row.audit_log_id);
-      const list = byLog.get(key) ?? [];
-      list.push({
-        fieldName: String(row.field_name),
-        oldValue: (row.old_value as string | null) ?? null,
-        newValue: (row.new_value as string | null) ?? null,
-      });
-      byLog.set(key, list);
-    }
-    return logs.map((l) => ({
-      id: String(l.id),
-      actorId: (l.actor_id as string | null) ?? null,
-      action: String(l.action),
-      occurredAt: String(l.occurred_at),
-      changes: byLog.get(String(l.id)) ?? [],
-    }));
-  },
 };
 
 function mapInstructor(row: Record<string, unknown>): InstructorRow {
@@ -957,7 +1035,18 @@ function mapInstructor(row: Record<string, unknown>): InstructorRow {
     userId: String(row.user_id),
     employeeNumber: String(row.employee_number),
     specialization: (row.specialization as string | null) ?? null,
+    academicDegree: (row.academic_degree as string | null) ?? null,
     status: String(row.academic_status),
+  };
+}
+
+function mapAssignment(row: Record<string, unknown>): AssignmentRow {
+  return {
+    id: String(row.id),
+    instructorId: String(row.instructor_id),
+    sectionId: String(row.section_id),
+    assignmentType: (row.assignment_type as string | null) ?? null,
+    status: String(row.status ?? "active"),
   };
 }
 
