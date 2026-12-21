@@ -22,6 +22,7 @@ export interface DoctorImportRowError {
 export interface ImportedDoctorSummary {
   row: number;
   userId: string;
+  instructorId: string;
   employeeNumber: string;
   fullName: string;
   email: string;
@@ -71,6 +72,8 @@ const DOCTOR_ROLE_NAMES = new Set([
   "هيئة التدريس",
   "عضو هيئة تدريس",
 ]);
+
+const PAGE_SIZE = 1000;
 
 function parseCsvLine(line: string): string[] {
   const result: string[] = [];
@@ -146,10 +149,62 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+function generateSecureInitialPassword(): string {
+  return crypto.randomBytes(18).toString("base64url");
+}
+
+async function fetchAllRows<T>(
+  supabase: ReturnType<typeof getAdminClient>,
+  table: string,
+  columns: string,
+): Promise<T[]> {
+  const all: T[] = [];
+  let from = 0;
+
+  while (true) {
+    const to = from + PAGE_SIZE - 1;
+    const query = supabase.from(table).select(columns);
+    const result =
+      typeof (query as { range?: unknown }).range === "function"
+        ? await (
+            query as {
+              range: (a: number, b: number) => Promise<{ data: T[] | null; error: unknown }>;
+            }
+          ).range(from, to)
+        : await (query as unknown as Promise<{ data: T[] | null; error: unknown }>);
+
+    if (result.error) {
+      throw internalError(undefined, result.error);
+    }
+
+    const batch = result.data ?? [];
+    all.push(...batch);
+
+    if (batch.length < PAGE_SIZE || typeof (query as { range?: unknown }).range !== "function") {
+      break;
+    }
+    from += PAGE_SIZE;
+  }
+
+  return all;
+}
+
+async function rollbackUserCreation(
+  supabase: ReturnType<typeof getAdminClient>,
+  userId: string,
+  instructorId: string | null,
+): Promise<void> {
+  if (instructorId) {
+    await supabase.from("instructors").delete().eq("id", instructorId);
+  }
+  await supabase.from("user_departments").delete().eq("user_id", userId);
+  await supabase.from("user_roles").delete().eq("user_id", userId);
+  await supabase.from("users").delete().eq("id", userId);
+}
+
 export async function importDoctorsFromCsv(params: {
   actorId: string;
   csvContent: string;
-  defaultPassword?: string;
 }): Promise<DoctorImportReport> {
   const { headers, rows } = parseCsv(params.csvContent);
   const missingCols = REQUIRED_COLUMNS.filter((c) => !headers.includes(c));
@@ -166,40 +221,52 @@ export async function importDoctorsFromCsv(params: {
 
   const supabase = getAdminClient();
 
-  const { data: departments, error: deptErr } = await supabase
-    .from("academic_departments")
-    .select("id, name");
-  if (deptErr) throw internalError(undefined, deptErr);
+  const departments = await fetchAllRows<{ id: string; name: string }>(
+    supabase,
+    "academic_departments",
+    "id, name",
+  );
 
   const deptByName = new Map<string, { id: string; name: string }>();
-  for (const d of departments ?? []) {
+  for (const d of departments) {
     deptByName.set(String(d.name).trim().toLowerCase(), {
       id: String(d.id),
       name: String(d.name),
     });
   }
 
-  const { data: roles, error: roleErr } = await supabase.from("roles").select("id, name");
-  if (roleErr) throw internalError(undefined, roleErr);
-
-  const doctorRole = (roles ?? []).find(
+  const roles = await fetchAllRows<{ id: string; name: string }>(supabase, "roles", "id, name");
+  const doctorRole = roles.find(
     (r) =>
       DOCTOR_ROLE_NAMES.has(String(r.name).trim().toLowerCase()) ||
       DOCTOR_ROLE_NAMES.has(String(r.name).trim()),
   );
 
-  const { data: existingUsers, error: usersErr } = await supabase.from("users").select("id, email");
-  if (usersErr) throw internalError(undefined, usersErr);
+  if (!doctorRole) {
+    throw validationError([
+      {
+        field: "role",
+        code: "DOCTOR_ROLE_MISSING",
+        message: "دور هيئة التدريس (doctor/faculty/instructor) غير موجود في جدول roles.",
+      },
+    ]);
+  }
 
-  const existingEmails = new Set((existingUsers ?? []).map((u) => normalizeEmail(String(u.email))));
+  const existingUsers = await fetchAllRows<{ id: string; email: string }>(
+    supabase,
+    "users",
+    "id, email",
+  );
+  const existingEmails = new Set(existingUsers.map((u) => normalizeEmail(String(u.email))));
 
-  const { data: existingEmployees } = await supabase
-    .from("faculty_profiles")
-    .select("employee_number");
-
+  const existingInstructors = await fetchAllRows<{ id: string; employee_number: string }>(
+    supabase,
+    "instructors",
+    "id, employee_number",
+  );
   const existingEmpNumbers = new Set(
-    (existingEmployees ?? []).map((e) =>
-      String(e.employee_number ?? "")
+    existingInstructors.map((i) =>
+      String(i.employee_number ?? "")
         .trim()
         .toLowerCase(),
     ),
@@ -211,7 +278,7 @@ export async function importDoctorsFromCsv(params: {
   const seenEmailInFile = new Set<string>();
 
   for (let i = 0; i < rows.length; i++) {
-    const rowNum = i + 2; // +1 header, +1 1-based index
+    const rowNum = i + 2;
     const r = rows[i];
 
     const employeeNumber = r.employee_number ?? "";
@@ -221,7 +288,6 @@ export async function importDoctorsFromCsv(params: {
     const specialization = r.specialization ?? "";
     const rawEmail = r.email ?? "";
     const email = rawEmail ? normalizeEmail(rawEmail) : "";
-    const phone = r.phone ?? "";
 
     if (
       !employeeNumber ||
@@ -300,8 +366,8 @@ export async function importDoctorsFromCsv(params: {
     }
 
     const newUserId = crypto.randomUUID();
-    const initialPassword = params.defaultPassword ?? `UniAxis@${employeeNumber}`;
-    const passwordHash = await hashPassword(initialPassword);
+    const newInstructorId = crypto.randomUUID();
+    const passwordHash = await hashPassword(generateSecureInitialPassword());
 
     const { error: createUserErr } = await supabase.from("users").insert({
       id: newUserId,
@@ -322,35 +388,80 @@ export async function importDoctorsFromCsv(params: {
       continue;
     }
 
-    if (doctorRole) {
-      await supabase.from("user_roles").insert({
-        user_id: newUserId,
-        role_id: String(doctorRole.id),
+    const { error: roleInsertErr } = await supabase.from("user_roles").insert({
+      user_id: newUserId,
+      role_id: String(doctorRole.id),
+    });
+
+    if (roleInsertErr) {
+      await rollbackUserCreation(supabase, newUserId, null);
+      errors.push({
+        row: rowNum,
+        employeeNumber,
+        email,
+        category: "DATABASE_ERROR",
+        reason: "فشل ربط دور هيئة التدريس وتم التراجع عن إنشاء الحساب.",
       });
+      continue;
     }
 
-    await supabase.from("user_departments").insert({
+    const { error: deptInsertErr } = await supabase.from("user_departments").insert({
       user_id: newUserId,
       department_id: dept.id,
     });
 
-    await supabase.from("faculty_profiles").insert({
+    if (deptInsertErr) {
+      await rollbackUserCreation(supabase, newUserId, null);
+      errors.push({
+        row: rowNum,
+        employeeNumber,
+        email,
+        category: "DATABASE_ERROR",
+        reason: "فشل ربط الدكتور بالقسم الأكاديمي وتم التراجع عن إنشاء الحساب.",
+      });
+      continue;
+    }
+
+    const { error: instructorInsertErr } = await supabase.from("instructors").insert({
+      id: newInstructorId,
       user_id: newUserId,
       employee_number: employeeNumber,
-      academic_degree: academicDegree,
-      specialization,
-      phone,
+      academic_status: "active",
     });
 
-    await supabase.from("audit_logs").insert({
+    if (instructorInsertErr) {
+      await rollbackUserCreation(supabase, newUserId, null);
+      errors.push({
+        row: rowNum,
+        employeeNumber,
+        email,
+        category: "DATABASE_ERROR",
+        reason: "فشل حفظ سجل الدكتور في جدول instructors وتم التراجع عن إنشاء الحساب.",
+      });
+      continue;
+    }
+
+    const { error: auditErr } = await supabase.from("audit_logs").insert({
       id: crypto.randomUUID(),
       actor_id: params.actorId,
       action: "DOCTOR_IMPORTED",
-      entity_type: "user",
-      entity_id: newUserId,
+      entity_type: "instructor",
+      entity_id: newInstructorId,
       occurred_at: new Date().toISOString(),
       result: "SUCCESS",
     });
+
+    if (auditErr) {
+      await rollbackUserCreation(supabase, newUserId, newInstructorId);
+      errors.push({
+        row: rowNum,
+        employeeNumber,
+        email,
+        category: "DATABASE_ERROR",
+        reason: "فشل تسجيل العملية في سجل التدقيق وتم التراجع عن إنشاء الحساب.",
+      });
+      continue;
+    }
 
     existingEmpNumbers.add(empKey);
     seenEmpInFile.add(empKey);
@@ -360,6 +471,7 @@ export async function importDoctorsFromCsv(params: {
     imported.push({
       row: rowNum,
       userId: newUserId,
+      instructorId: newInstructorId,
       employeeNumber,
       fullName,
       email,
