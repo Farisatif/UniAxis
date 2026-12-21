@@ -165,9 +165,9 @@ async function fetchAllRows<T>(
     const to = from + PAGE_SIZE - 1;
     const query = supabase.from(table).select(columns);
     const result =
-      typeof (query as { range?: unknown }).range === "function"
+      typeof (query as unknown as { range?: unknown }).range === "function"
         ? await (
-            query as {
+            query as unknown as {
               range: (a: number, b: number) => Promise<{ data: T[] | null; error: unknown }>;
             }
           ).range(from, to)
@@ -180,7 +180,10 @@ async function fetchAllRows<T>(
     const batch = result.data ?? [];
     all.push(...batch);
 
-    if (batch.length < PAGE_SIZE || typeof (query as { range?: unknown }).range !== "function") {
+    if (
+      batch.length < PAGE_SIZE ||
+      typeof (query as unknown as { range?: unknown }).range !== "function"
+    ) {
       break;
     }
     from += PAGE_SIZE;
