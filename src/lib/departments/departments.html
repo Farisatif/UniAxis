@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إدارة الأقسام — UniAxis</title>
+<style>body{font-family:system-ui,sans-serif;background:#f8f6ff;color:#17233f;margin:2rem}table{width:100%;border-collapse:collapse;background:#fff}th,td{padding:.6rem;border-bottom:1px solid #e5e0f5;text-align:right}input,select,button{padding:.5rem;margin:.2rem}.card{background:#fff;border-radius:12px;padding:1rem;margin:1rem 0}</style>
+</head>
+<body>
+<h1>إدارة الأقسام الأكاديمية</h1>
+<input id="q" type="search" placeholder="بحث بالاسم أو الرمز" aria-label="بحث">
+<table><thead><tr><th>الاسم</th><th>الرمز</th><th>رئيس القسم</th><th>المشرف</th><th>الشعب</th><th>الطلاب</th><th>الدكاترة</th><th>الحالة</th><th></th></tr></thead>
+<tbody id="rows"></tbody></table>
+<div class="card"><h2>إنشاء / تعديل قسم</h2>
+<form id="f">
+<input name="name" placeholder="اسم القسم" required>
+<input name="code" placeholder="الرمز" required>
+<input name="description" placeholder="الوصف">
+<select name="headId" id="heads"></select>
+<select name="supervisorId" id="sups"></select>
+<button>حفظ</button><span id="msg" role="alert"></span>
+</form></div>
+<div class="card" id="summary" hidden></div>
+<script type="module">
+import { createDepartmentStore, listDepartments, createDepartment, updateDepartment,
+  getDepartmentSummary, setDepartmentStatus, eligibleOptions } from "./src/lib/departments/departmentService.mjs";
+const store = createDepartmentStore({ eligible: [], departments: [] });
+let editing = null;
+const rows = document.getElementById("rows"), msg = document.getElementById("msg");
+function fill(sel, opts, ph){ sel.innerHTML = `<option value="">${ph}</option>` + opts.map(o=>`<option value="${o.id}">${o.label}</option>`).join(""); }
+fill(document.getElementById("heads"), eligibleOptions(store,"head"), "رئيس القسم");
+fill(document.getElementById("sups"), eligibleOptions(store,"supervisor"), "المشرف");
+function render(){
+  rows.innerHTML = listDepartments(store,{query:document.getElementById("q").value}).map(d=>`<tr>
+    <td>${d.name}</td><td>${d.code}</td><td>${d.headName??"—"}</td><td>${d.supervisorName??"—"}</td>
+    <td>${d.counts.sections}</td><td>${d.counts.students}</td><td>${d.counts.doctors}</td><td>${d.statusLabel}</td>
+    <td><button data-act="edit" data-id="${d.id}">تعديل</button>
+    <button data-act="view" data-id="${d.id}">ملخص</button>
+    <button data-act="toggle" data-id="${d.id}">${d.status==="active"?"إيقاف":"تفعيل"}</button></td></tr>`).join("");
+}
+document.getElementById("q").addEventListener("input", render);
+document.getElementById("f").addEventListener("submit", e=>{
+  e.preventDefault(); const v = Object.fromEntries(new FormData(e.target));
+  v.headId ||= null; v.supervisorId ||= null;
+  try{ editing ? updateDepartment(store, editing, v) : createDepartment(store, v);
+    editing=null; e.target.reset(); msg.textContent=""; render();
+  }catch(err){ msg.textContent = err.message; }
+});
+rows.addEventListener("click", e=>{
+  const b = e.target.closest("button"); if(!b) return; const {act,id} = b.dataset;
+  const d = listDepartments(store).find(x=>x.id===id);
+  if(act==="edit"){ editing=id; const f=document.getElementById("f");
+    f.name.value=d.name; f.code.value=d.code; f.description.value=d.description; }
+  if(act==="view"){ const s=getDepartmentSummary(store,id), el=document.getElementById("summary");
+    el.hidden=false; el.innerHTML=`<h2>${s.name} (${s.code})</h2><p>${s.description||""}</p>
+    <p>الرئيس: ${s.headName??"—"} · المشرف: ${s.supervisorName??"—"} · الحالة: ${s.statusLabel}</p>
+    <p>الشعب ${s.counts.sections} · الطلاب ${s.counts.students} · الدكاترة ${s.counts.doctors}</p>
+    <p><a href="${s.links.sections}">شعبه</a> · <a href="${s.links.courses}">مقرراته</a> ·
+    <a href="${s.links.students}">طلابه</a> · <a href="${s.links.doctors}">دكاترته</a></p>`; }
+  if(act==="toggle"){ const next = d.status==="active" ? "suspended" : "active";
+    if(next==="suspended" && !confirm("إيقاف القسم سيخفيه من قوائم الاختيار النشطة دون حذف بياناته. متابعة؟")) return;
+    setDepartmentStatus(store,id,next,{confirmed:true}); render(); }
+});
+render();
+</script>
+</body></html>
