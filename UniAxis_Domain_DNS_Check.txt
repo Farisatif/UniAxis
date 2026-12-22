@@ -1,0 +1,8 @@
+﻿التاريخ: 2026-12-19 20:56
+النطاق المفحوص: unianxis.edu
+=== A Record ===
+unianxis.edu : DNS name does not exist
+=== CNAME Record (www) ===
+www.unianxis.edu : DNS name does not exist
+=== NS Records ===
+unianxis.edu : DNS name does not exist
