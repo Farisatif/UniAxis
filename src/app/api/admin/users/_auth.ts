@@ -27,10 +27,7 @@ export async function requireAdminActor(request: NextRequest): Promise<string> {
     throw accountDisabled("الحساب معطّل أو غير موجود.");
   }
 
-  const { data: links } = await supabase
-    .from("user_roles")
-    .select("role_id")
-    .eq("user_id", userId);
+  const { data: links } = await supabase.from("user_roles").select("role_id").eq("user_id", userId);
 
   const roleIds = (links ?? []).map((l) => l.role_id as string);
   if (roleIds.length === 0) {
