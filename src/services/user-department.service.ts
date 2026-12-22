@@ -196,6 +196,7 @@ export async function assignUserToDepartment(params: {
   }
 
   const alreadyAssigned = (existingActive ?? []).some((m) => String(m.department_id) === dept.id);
+  let insertedLink = false;
   if (!alreadyAssigned) {
     const { error: insertErr } = await supabase.from("user_departments").insert({
       user_id: params.userId,
@@ -203,14 +204,28 @@ export async function assignUserToDepartment(params: {
       membership_status: "active",
     });
     if (insertErr) throw internalError(undefined, insertErr);
+    insertedLink = true;
   }
 
+  // مستوى الطالب: العمود الصحيح في مخطط قاعدة البيانات هو
+  // students.academic_level (أُضيف بالترحيل 12) — لا students.current_level.
+  let previousLevel: number | null = null;
   if (typeof params.academicLevel === "number") {
+    const { data: studentRow } = await supabase
+      .from("students")
+      .select("academic_level")
+      .eq("user_id", params.userId)
+      .maybeSingle();
+    previousLevel =
+      (studentRow as { academic_level?: number | null } | null)?.academic_level ?? null;
     const { error: studentErr } = await supabase
       .from("students")
-      .update({ current_level: params.academicLevel })
+      .update({ academic_level: params.academicLevel })
       .eq("user_id", params.userId);
-    if (studentErr) throw internalError(undefined, studentErr);
+    if (studentErr) {
+      await rollbackAssign(supabase, params.userId, dept.id, insertedLink, previousLevel);
+      throw internalError(undefined, studentErr);
+    }
   }
 
   const { error: auditErr } = await supabase.from("audit_logs").insert({
@@ -227,9 +242,43 @@ export async function assignUserToDepartment(params: {
       academic_level: params.academicLevel ?? null,
     },
   });
-  if (auditErr) throw internalError(undefined, auditErr);
+  if (auditErr) {
+    // التدقيق ذري مع الربط: فشله يتراجع عن الربط والمستوى كاملًا.
+    await rollbackAssign(supabase, params.userId, dept.id, insertedLink, previousLevel);
+    throw internalError(undefined, auditErr);
+  }
 
   return { userId: params.userId, departmentId: dept.id, membershipStatus: "active" };
+}
+
+/**
+ * تراجع تعويضي عن ربط فاشل التدقيق/المستوى: يحذف الربط المُنشأ
+ * في هذه العملية فقط ويعيد المستوى السابق، ثم يُعاد رمي الخطأ.
+ */
+async function rollbackAssign(
+  supabase: ReturnType<typeof getAdminClient>,
+  userId: string,
+  departmentId: string,
+  insertedLink: boolean,
+  previousLevel: number | null,
+): Promise<void> {
+  try {
+    if (insertedLink) {
+      await supabase
+        .from("user_departments")
+        .delete()
+        .eq("user_id", userId)
+        .eq("department_id", departmentId);
+    }
+    if (previousLevel !== null) {
+      await supabase
+        .from("students")
+        .update({ academic_level: previousLevel })
+        .eq("user_id", userId);
+    }
+  } catch {
+    // التراجع أفضل جهد؛ الخطأ الأصلي هو الذي يُرمى للمتصل.
+  }
 }
 
 export async function transferUserDepartment(params: {
@@ -258,6 +307,27 @@ export async function transferUserDepartment(params: {
   const supabase = getAdminClient();
   const targetDept = await ensureActiveDepartment(supabase, params.toDepartmentId);
 
+  // النقل يتحقق أولًا من عضوية نشطة في القسم السابق: نقل غير عضو
+  // مرفوض ولا ينشئ عضوية جديدة.
+  const { data: memberships, error: membershipsErr } = await supabase
+    .from("user_departments")
+    .select("department_id, membership_status")
+    .eq("user_id", params.userId)
+    .eq("membership_status", "active");
+  if (membershipsErr) throw internalError(undefined, membershipsErr);
+  const isMemberOfSource = (memberships ?? []).some(
+    (m) => String(m.department_id) === params.fromDepartmentId,
+  );
+  if (!isMemberOfSource) {
+    throw validationError([
+      {
+        field: "fromDepartmentId",
+        code: "NOT_A_MEMBER",
+        message: "المستخدم ليس عضوًا نشطًا في القسم السابق — لا يمكن نقله منه.",
+      },
+    ]);
+  }
+
   const { error: deactivateErr } = await supabase
     .from("user_departments")
     .update({ membership_status: "inactive" })
@@ -282,12 +352,29 @@ export async function transferUserDepartment(params: {
     throw internalError(undefined, insertErr);
   }
 
+  let previousLevel: number | null = null;
   if (typeof params.newAcademicLevel === "number") {
+    const { data: studentRow } = await supabase
+      .from("students")
+      .select("academic_level")
+      .eq("user_id", params.userId)
+      .maybeSingle();
+    previousLevel =
+      (studentRow as { academic_level?: number | null } | null)?.academic_level ?? null;
     const { error: levelErr } = await supabase
       .from("students")
-      .update({ current_level: params.newAcademicLevel })
+      .update({ academic_level: params.newAcademicLevel })
       .eq("user_id", params.userId);
-    if (levelErr) throw internalError(undefined, levelErr);
+    if (levelErr) {
+      await rollbackTransfer(
+        supabase,
+        params.userId,
+        params.fromDepartmentId,
+        targetDept.id,
+        previousLevel,
+      );
+      throw internalError(undefined, levelErr);
+    }
   }
 
   const { error: auditErr } = await supabase.from("audit_logs").insert({
@@ -307,7 +394,17 @@ export async function transferUserDepartment(params: {
     },
   });
 
-  if (auditErr) throw internalError(undefined, auditErr);
+  if (auditErr) {
+    // التدقيق ذري مع النقل: فشله يتراجع عن النقل والمستوى كاملًا.
+    await rollbackTransfer(
+      supabase,
+      params.userId,
+      params.fromDepartmentId,
+      targetDept.id,
+      previousLevel,
+    );
+    throw internalError(undefined, auditErr);
+  }
 
   return {
     userId: params.userId,
@@ -315,6 +412,39 @@ export async function transferUserDepartment(params: {
     toDepartmentId: targetDept.id,
     newAcademicLevel: params.newAcademicLevel,
   };
+}
+
+/**
+ * تراجع تعويضي عن نقل فاشل التدقيق/المستوى: يحذف العضوية الجديدة
+ * ويعيد تفعيل عضوية القسم السابق ويعيد المستوى السابق.
+ */
+async function rollbackTransfer(
+  supabase: ReturnType<typeof getAdminClient>,
+  userId: string,
+  fromDepartmentId: string,
+  toDepartmentId: string,
+  previousLevel: number | null,
+): Promise<void> {
+  try {
+    await supabase
+      .from("user_departments")
+      .delete()
+      .eq("user_id", userId)
+      .eq("department_id", toDepartmentId);
+    await supabase
+      .from("user_departments")
+      .update({ membership_status: "active" })
+      .eq("user_id", userId)
+      .eq("department_id", fromDepartmentId);
+    if (previousLevel !== null) {
+      await supabase
+        .from("students")
+        .update({ academic_level: previousLevel })
+        .eq("user_id", userId);
+    }
+  } catch {
+    // التراجع أفضل جهد؛ الخطأ الأصلي هو الذي يُرمى للمتصل.
+  }
 }
 
 export async function listDepartmentUsersByRole(params: { departmentId: string }): Promise<{

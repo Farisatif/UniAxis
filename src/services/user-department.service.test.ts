@@ -20,6 +20,8 @@ const state = {
   userDepartments: [] as Array<Record<string, unknown>>,
   students: [] as Array<Record<string, unknown>>,
   auditLogs: [] as Array<Record<string, unknown>>,
+  // محاكاة فشل كتابة سجل التدقيق لاختبار التراجع الذري.
+  failAudit: false,
 };
 
 function getTable(table: string): Array<Record<string, unknown>> {
@@ -36,6 +38,7 @@ function getTable(table: string): Array<Record<string, unknown>> {
 function makeBuilder(table: string) {
   let filters: Array<[string, unknown]> = [];
   let pendingUpdate: Record<string, unknown> | null = null;
+  let pendingDelete = false;
   let isInsert = false;
   let inserted: Array<Record<string, unknown>> = [];
 
@@ -59,7 +62,8 @@ function makeBuilder(table: string) {
     },
     insert(row: Record<string, unknown>) {
       isInsert = true;
-      getTable(table).push(row);
+      // تُحفظ الصفوف عند الاستقرار لا عند الاستدعاء: إدراج فاشل
+      // (مثل فشل سجل التدقيق) لا يبقى في الجدول.
       inserted = [row];
       return builder;
     },
@@ -67,13 +71,34 @@ function makeBuilder(table: string) {
       pendingUpdate = patch;
       return builder;
     },
-    then(resolve: (v: { data: Array<Record<string, unknown>>; error: null }) => void) {
+    delete() {
+      pendingDelete = true;
+      return builder;
+    },
+    then(
+      resolve: (v: { data: Array<Record<string, unknown>> | null; error: Error | null }) => void,
+    ) {
+      if (table === "audit_logs" && state.failAudit) {
+        return resolve({ data: null, error: new Error("audit write failed") });
+      }
+      if (pendingDelete) {
+        const rows = getTable(table);
+        const matched = applyFilters();
+        for (const row of matched) {
+          const index = rows.indexOf(row);
+          if (index >= 0) rows.splice(index, 1);
+        }
+        return resolve({ data: matched, error: null });
+      }
       if (pendingUpdate) {
         const matched = applyFilters();
         for (const row of matched) {
           Object.assign(row, pendingUpdate);
         }
         return resolve({ data: matched, error: null });
+      }
+      if (isInsert) {
+        getTable(table).push(...inserted);
       }
       return resolve({ data: isInsert ? inserted : applyFilters(), error: null });
     },
@@ -97,8 +122,9 @@ describe("user-department.service", () => {
       { user_id: "u-doc", role_id: "r-doctor" },
     ];
     state.userDepartments = [];
-    state.students = [{ user_id: "u-stu", current_level: 1 }];
+    state.students = [{ user_id: "u-stu", academic_level: 1 }];
     state.auditLogs = [];
+    state.failAudit = false;
   });
 
   it("assigns a student and lists them only under their department grouped by role", async () => {
@@ -121,7 +147,9 @@ describe("user-department.service", () => {
     expect(cs.byRole.student).toHaveLength(1);
     expect(cs.byRole.doctor).toHaveLength(1);
     expect(it.totalUsers).toBe(0);
-    expect(state.students[0].current_level).toBe(2);
+    // عمود المستوى الصحيح هو academic_level (الترحيل 12) لا current_level.
+    expect(state.students[0].academic_level).toBe(2);
+    expect("current_level" in state.students[0]).toBe(false);
   });
 
   it("transfers a student to another department, updates level, and logs audit", async () => {
@@ -140,8 +168,60 @@ describe("user-department.service", () => {
 
     expect(cs.totalUsers).toBe(0);
     expect(it.totalUsers).toBe(1);
-    expect(state.students[0].current_level).toBe(3);
+    expect(state.students[0].academic_level).toBe(3);
     expect(state.auditLogs.some((l) => l.action === "USER_DEPARTMENT_TRANSFERRED")).toBe(true);
+  });
+
+  it("rejects transferring a user who is not an active member of the source department", async () => {
+    await expect(
+      transferUserDepartment({
+        actorId: "admin-1",
+        userId: "u-stu",
+        fromDepartmentId: "d-cs",
+        toDepartmentId: "d-it",
+        reason: "تحويل تخصص",
+      }),
+    ).rejects.toThrow();
+    // لا عضوية جديدة أُنشئت ولا سجل تدقيق كُتب.
+    expect(state.userDepartments).toHaveLength(0);
+    expect(state.auditLogs).toHaveLength(0);
+  });
+
+  it("rolls back the assignment and level when the audit write fails", async () => {
+    state.failAudit = true;
+    await expect(
+      assignUserToDepartment({
+        actorId: "admin-1",
+        userId: "u-stu",
+        departmentId: "d-cs",
+        academicLevel: 2,
+      }),
+    ).rejects.toThrow();
+    expect(state.userDepartments).toHaveLength(0);
+    expect(state.students[0].academic_level).toBe(1);
+    expect(state.auditLogs).toHaveLength(0);
+  });
+
+  it("rolls back the transfer and level when the audit write fails", async () => {
+    await assignUserToDepartment({ actorId: "admin-1", userId: "u-stu", departmentId: "d-cs" });
+    state.failAudit = true;
+    await expect(
+      transferUserDepartment({
+        actorId: "admin-1",
+        userId: "u-stu",
+        fromDepartmentId: "d-cs",
+        toDepartmentId: "d-it",
+        reason: "تحويل تخصص",
+        newAcademicLevel: 3,
+      }),
+    ).rejects.toThrow();
+    // عضوية القسم السابق عادت نشطة، والجديدة حُذفت، والمستوى عاد.
+    const cs = await listDepartmentUsersByRole({ departmentId: "d-cs" });
+    const it = await listDepartmentUsersByRole({ departmentId: "d-it" });
+    expect(cs.totalUsers).toBe(1);
+    expect(it.totalUsers).toBe(0);
+    expect(state.students[0].academic_level).toBe(1);
+    expect(state.auditLogs.some((l) => l.action === "USER_DEPARTMENT_TRANSFERRED")).toBe(false);
   });
 
   it("rejects assigning an exclusive department role to two conflicting departments", async () => {
