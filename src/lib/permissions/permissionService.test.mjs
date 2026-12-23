@@ -37,7 +37,8 @@ test("الكتالوج: 12 وحدة × 6 إجراءات والأدوار الخ�
 test("فصل التنفيذ عن الاعتماد: الاعتماد للرئيس فقط", () => {
   const svc = createPermissionService();
   for (const role of ["admin", "supervisor", "doctor", "student"])
-    for (const moduleName of MODULES) assert.equal(svc.has(role, moduleName, "approve"), false, role);
+    for (const moduleName of MODULES)
+      assert.equal(svc.has(role, moduleName, "approve"), false, role);
   assert.equal(svc.has("head", "requests", "approve"), true);
   assert.throws(() => svc.grant("supervisor", "requests", "approve", "admin-1"), /الاعتماد/);
 });
