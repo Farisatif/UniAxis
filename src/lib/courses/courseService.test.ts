@@ -24,7 +24,10 @@ function makeRepo(): CourseRepository & {
     ["dept-old", { id: "dept-old", code: "OLD", name: "قسم معطّل", status: "inactive" }],
   ]);
   const courses = new Map<string, CourseRow>();
-  const sections = new Map<string, { courseId: string; sectionCode: string; termId: string; status: string }>();
+  const sections = new Map<
+    string,
+    { courseId: string; sectionCode: string; termId: string; status: string }
+  >();
   const prerequisites = new Map<string, string[]>();
   const serviceDepts = new Map<string, { departmentId: string; approvalRef: string | null }[]>();
   const audits: AuditEntry[] = [];
@@ -151,9 +154,11 @@ describe("خدمات المقررات — الإنشاء والتفرد", () => 
     await expect(service.createCourse({ ...BASE, departmentId: "dept-x" })).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
-    await expect(service.createCourse({ ...BASE, departmentId: "dept-old" })).rejects.toMatchObject({
-      code: "VALIDATION_FAILED",
-    });
+    await expect(service.createCourse({ ...BASE, departmentId: "dept-old" })).rejects.toMatchObject(
+      {
+        code: "VALIDATION_FAILED",
+      },
+    );
   });
 
   it("رفض ساعات أو مستوى أو نوع غير صالح", async () => {
@@ -174,22 +179,39 @@ describe("خدمات المقررات — التعديل والنقل والحا
   it("تعديل بيانات المقرر يُسجَّل بقيمتيه ومنفّذه", async () => {
     const { repo, service } = makeService();
     const course = await service.createCourse(BASE);
-    const updated = await service.updateCourse(course.id, { creditHours: 4, title: "برمجة 1 (محدّث)" }, ACTOR);
+    const updated = await service.updateCourse(
+      course.id,
+      { creditHours: 4, title: "برمجة 1 (محدّث)" },
+      ACTOR,
+    );
     expect(updated.creditHours).toBe(4);
     const entry = repo.audits.find((a) => a.action === "course.updated");
     expect(entry?.actorId).toBe(ACTOR);
-    expect(entry?.changes).toContainEqual({ fieldName: "credit_hours", oldValue: "3", newValue: "4" });
+    expect(entry?.changes).toContainEqual({
+      fieldName: "credit_hours",
+      oldValue: "3",
+      newValue: "4",
+    });
   });
 
   it("نقل مقرر بين الأقسام يحافظ على شعبه ويُسجَّل بالقسمين", async () => {
     const { repo, service } = makeService();
     const course = await service.createCourse(BASE);
-    repo.sections.set("s1", { courseId: course.id, sectionCode: "SEC1", termId: "t1", status: "active" });
+    repo.sections.set("s1", {
+      courseId: course.id,
+      sectionCode: "SEC1",
+      termId: "t1",
+      status: "active",
+    });
     const moved = await service.transferDepartment(course.id, "dept-is", ACTOR, "إعادة هيكلة");
     expect(moved.departmentId).toBe("dept-is");
     expect(await service.listAffectedSectionsOnStatusChange(course.id)).toHaveLength(1);
     const entry = repo.audits.find((a) => a.action === "course.department_transferred");
-    expect(entry?.changes).toContainEqual({ fieldName: "department_id", oldValue: "dept-it", newValue: "dept-is" });
+    expect(entry?.changes).toContainEqual({
+      fieldName: "department_id",
+      oldValue: "dept-it",
+      newValue: "dept-is",
+    });
   });
 
   it("تعطيل مقرر يمنع فتح شعب جديدة له", async () => {
@@ -213,8 +235,18 @@ describe("خدمات المقررات — التعديل والنقل والحا
   it("أثر تغيير الحالة يعرض الشعب القائمة بحالاتها", async () => {
     const { repo, service } = makeService();
     const course = await service.createCourse(BASE);
-    repo.sections.set("s1", { courseId: course.id, sectionCode: "SEC1", termId: "t1", status: "active" });
-    repo.sections.set("s2", { courseId: course.id, sectionCode: "SEC2", termId: "t1", status: "closed" });
+    repo.sections.set("s1", {
+      courseId: course.id,
+      sectionCode: "SEC1",
+      termId: "t1",
+      status: "active",
+    });
+    repo.sections.set("s2", {
+      courseId: course.id,
+      sectionCode: "SEC2",
+      termId: "t1",
+      status: "closed",
+    });
     const affected = await service.listAffectedSectionsOnStatusChange(course.id);
     expect(affected).toHaveLength(2);
     expect(affected.map((s) => s.sectionCode).sort()).toEqual(["SEC1", "SEC2"]);
@@ -229,26 +261,42 @@ describe("خدمات المقررات — الحذف والمتطلبات ومق
     const { repo } = { repo: null as never };
     void repo;
     await service.deleteCourse(free.id, ACTOR);
-    expect(await service.getCourseById(free.id).catch((e: { code?: string }) => e.code)).toBe("NOT_FOUND");
+    expect(await service.getCourseById(free.id).catch((e: { code?: string }) => e.code)).toBe(
+      "NOT_FOUND",
+    );
   });
 
   it("حذف مقرر مرتبط بشعب يُرفض 409", async () => {
     const { repo, service } = makeService();
     const course = await service.createCourse(BASE);
-    repo.sections.set("s1", { courseId: course.id, sectionCode: "SEC1", termId: "t1", status: "active" });
-    await expect(service.deleteCourse(course.id, ACTOR)).rejects.toMatchObject({ code: "CONFLICT" });
+    repo.sections.set("s1", {
+      courseId: course.id,
+      sectionCode: "SEC1",
+      termId: "t1",
+      status: "active",
+    });
+    await expect(service.deleteCourse(course.id, ACTOR)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
   });
 
   it("المتطلبات السابقة: تعيين وعرض، ورفض الذاتي والدورة", async () => {
     const { service } = makeService();
     const intro = await service.createCourse(BASE);
-    const advanced = await service.createCourse({ ...BASE, courseCode: "CS201", title: "برمجة 2", academicLevel: 2 });
+    const advanced = await service.createCourse({
+      ...BASE,
+      courseCode: "CS201",
+      title: "برمجة 2",
+      academicLevel: 2,
+    });
     const details = await service.setPrerequisites(advanced.id, [intro.id], ACTOR);
     expect(details.prerequisites).toHaveLength(1);
     expect(details.prerequisites[0].courseCode).toBe("CS101");
-    await expect(service.setPrerequisites(advanced.id, [advanced.id], ACTOR)).rejects.toMatchObject({
-      code: "VALIDATION_FAILED",
-    });
+    await expect(service.setPrerequisites(advanced.id, [advanced.id], ACTOR)).rejects.toMatchObject(
+      {
+        code: "VALIDATION_FAILED",
+      },
+    );
     await expect(service.setPrerequisites(intro.id, [advanced.id], ACTOR)).rejects.toMatchObject({
       code: "VALIDATION_FAILED",
     });
@@ -257,13 +305,22 @@ describe("خدمات المقررات — الحذف والمتطلبات ومق
   it("مقرر الخدمة: إضافة باعتماد موثق، ورفض القسم المالك وغياب الاعتماد", async () => {
     const { service } = makeService();
     const course = await service.createCourse(BASE);
-    const details = await service.addServiceDepartment(course.id, "dept-is", "قرار مجلس 12/2026", ACTOR);
+    const details = await service.addServiceDepartment(
+      course.id,
+      "dept-is",
+      "قرار مجلس 12/2026",
+      ACTOR,
+    );
     expect(details.serviceDepartments).toHaveLength(1);
     expect(details.serviceDepartments[0].name).toBe("نظم المعلومات");
-    await expect(service.addServiceDepartment(course.id, "dept-it", "قرار", ACTOR)).rejects.toMatchObject({
+    await expect(
+      service.addServiceDepartment(course.id, "dept-it", "قرار", ACTOR),
+    ).rejects.toMatchObject({
       code: "VALIDATION_FAILED",
     });
-    await expect(service.addServiceDepartment(course.id, "dept-is", "  ", ACTOR)).rejects.toMatchObject({
+    await expect(
+      service.addServiceDepartment(course.id, "dept-is", "  ", ACTOR),
+    ).rejects.toMatchObject({
       code: "VALIDATION_FAILED",
     });
   });
@@ -273,8 +330,18 @@ describe("خدمات المقررات — البحث والقوائم", () => {
   it("بحث بالرمز أو الاسم وتصفية بالقسم والمستوى والحالة مع ترقيم صفحات", async () => {
     const { service } = makeService();
     await service.createCourse(BASE);
-    await service.createCourse({ ...BASE, courseCode: "CS201", title: "قواعد بيانات", academicLevel: 2 });
-    const is201 = await service.createCourse({ ...BASE, courseCode: "IS101", title: "نظم معلومات", departmentId: "dept-is" });
+    await service.createCourse({
+      ...BASE,
+      courseCode: "CS201",
+      title: "قواعد بيانات",
+      academicLevel: 2,
+    });
+    const is201 = await service.createCourse({
+      ...BASE,
+      courseCode: "IS101",
+      title: "نظم معلومات",
+      departmentId: "dept-is",
+    });
     await service.setCourseStatus(is201.id, "suspended", ACTOR, "إيقاف مؤقت");
     const byCode = await service.searchCourses({ query: "cs2" });
     expect(byCode.total).toBe(1);
@@ -292,7 +359,12 @@ describe("خدمات المقررات — البحث والقوائم", () => {
 
   it("قائمة مقررات قسم مرتبة بالمستوى ثم الرمز", async () => {
     const { service } = makeService();
-    await service.createCourse({ ...BASE, courseCode: "CS201", title: "قواعد بيانات", academicLevel: 2 });
+    await service.createCourse({
+      ...BASE,
+      courseCode: "CS201",
+      title: "قواعد بيانات",
+      academicLevel: 2,
+    });
     await service.createCourse(BASE);
     const list = await service.listDepartmentCourses("dept-it");
     expect(list.map((c) => c.courseCode)).toEqual(["CS101", "CS201"]);
@@ -301,8 +373,18 @@ describe("خدمات المقررات — البحث والقوائم", () => {
   it("قوائم مقررات فصل معين لخدمة الشعب", async () => {
     const { repo, service } = makeService();
     const course = await service.createCourse(BASE);
-    await service.createCourse({ ...BASE, courseCode: "CS201", title: "قواعد بيانات", academicLevel: 2 });
-    repo.sections.set("s1", { courseId: course.id, sectionCode: "SEC1", termId: "term-1", status: "active" });
+    await service.createCourse({
+      ...BASE,
+      courseCode: "CS201",
+      title: "قواعد بيانات",
+      academicLevel: 2,
+    });
+    repo.sections.set("s1", {
+      courseId: course.id,
+      sectionCode: "SEC1",
+      termId: "term-1",
+      status: "active",
+    });
     const termCourses = await service.listTermCourses("term-1");
     expect(termCourses).toHaveLength(1);
     expect(termCourses[0].courseCode).toBe("CS101");

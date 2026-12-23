@@ -131,7 +131,9 @@ export interface CourseRepository {
   listSectionCourseIdsByTerm(termId: string): Promise<string[]>;
   getPrerequisites(courseId: string): Promise<string[]>;
   setPrerequisites(courseId: string, prerequisiteIds: string[]): Promise<void>;
-  getServiceDepartments(courseId: string): Promise<Array<{ departmentId: string; approvalRef: string | null }>>;
+  getServiceDepartments(
+    courseId: string,
+  ): Promise<Array<{ departmentId: string; approvalRef: string | null }>>;
   addServiceDepartment(courseId: string, departmentId: string, approvalRef: string): Promise<void>;
   removeServiceDepartment(courseId: string, departmentId: string): Promise<void>;
   writeAudit(input: AuditInput): Promise<void>;
@@ -149,9 +151,13 @@ function toCourse(row: CourseRow): Course {
     title: row.title,
     titleEn: row.titleEn,
     creditHours: row.creditHours,
-    courseType: (COURSE_TYPES as string[]).includes(row.courseType) ? (row.courseType as CourseType) : "theory",
+    courseType: (COURSE_TYPES as string[]).includes(row.courseType)
+      ? (row.courseType as CourseType)
+      : "theory",
     academicLevel: row.academicLevel,
-    status: (COURSE_STATUSES as string[]).includes(row.status) ? (row.status as CourseStatus) : "active",
+    status: (COURSE_STATUSES as string[]).includes(row.status)
+      ? (row.status as CourseStatus)
+      : "active",
   };
 }
 
@@ -182,14 +188,33 @@ function validateCourseInput(input: {
   if (typeof input.title !== "string" || input.title.trim().length === 0) {
     details.push({ field: "title", code: "REQUIRED", message: "حقل مطلوب" });
   }
-  if (typeof input.creditHours !== "number" || !Number.isInteger(input.creditHours) || input.creditHours < 1) {
-    details.push({ field: "creditHours", code: "INVALID", message: "الساعات المعتمدة عدد صحيح لا يقل عن 1" });
+  if (
+    typeof input.creditHours !== "number" ||
+    !Number.isInteger(input.creditHours) ||
+    input.creditHours < 1
+  ) {
+    details.push({
+      field: "creditHours",
+      code: "INVALID",
+      message: "الساعات المعتمدة عدد صحيح لا يقل عن 1",
+    });
   }
-  if (typeof input.courseType !== "string" || !(COURSE_TYPES as string[]).includes(input.courseType)) {
+  if (
+    typeof input.courseType !== "string" ||
+    !(COURSE_TYPES as string[]).includes(input.courseType)
+  ) {
     details.push({ field: "courseType", code: "INVALID", message: "النوع نظري أو عملي أو مشترك" });
   }
-  if (typeof input.academicLevel !== "number" || !Number.isInteger(input.academicLevel) || input.academicLevel < 1) {
-    details.push({ field: "academicLevel", code: "INVALID", message: "المستوى الدراسي عدد صحيح لا يقل عن 1" });
+  if (
+    typeof input.academicLevel !== "number" ||
+    !Number.isInteger(input.academicLevel) ||
+    input.academicLevel < 1
+  ) {
+    details.push({
+      field: "academicLevel",
+      code: "INVALID",
+      message: "المستوى الدراسي عدد صحيح لا يقل عن 1",
+    });
   }
   if (details.length > 0) {
     throw validationError(details);
@@ -291,32 +316,58 @@ export function createCourseService(repo: CourseRepository) {
       if (patch.creditHours !== undefined && patch.creditHours !== course.creditHours) {
         if (!Number.isInteger(patch.creditHours) || patch.creditHours < 1) {
           throw validationError([
-            { field: "creditHours", code: "INVALID", message: "الساعات المعتمدة عدد صحيح لا يقل عن 1" },
+            {
+              field: "creditHours",
+              code: "INVALID",
+              message: "الساعات المعتمدة عدد صحيح لا يقل عن 1",
+            },
           ]);
         }
         next.creditHours = patch.creditHours;
-        changes.push({ fieldName: "credit_hours", oldValue: String(course.creditHours), newValue: String(patch.creditHours) });
+        changes.push({
+          fieldName: "credit_hours",
+          oldValue: String(course.creditHours),
+          newValue: String(patch.creditHours),
+        });
       }
       if (patch.courseType !== undefined && patch.courseType !== course.courseType) {
         if (!(COURSE_TYPES as string[]).includes(patch.courseType)) {
-          throw validationError([{ field: "courseType", code: "INVALID", message: "النوع نظري أو عملي أو مشترك" }]);
+          throw validationError([
+            { field: "courseType", code: "INVALID", message: "النوع نظري أو عملي أو مشترك" },
+          ]);
         }
         next.courseType = patch.courseType;
-        changes.push({ fieldName: "course_type", oldValue: course.courseType, newValue: patch.courseType });
+        changes.push({
+          fieldName: "course_type",
+          oldValue: course.courseType,
+          newValue: patch.courseType,
+        });
       }
       if (patch.departmentId !== undefined && patch.departmentId !== course.departmentId) {
         await mustGetDepartment(patch.departmentId);
         next.departmentId = patch.departmentId;
-        changes.push({ fieldName: "department_id", oldValue: course.departmentId, newValue: patch.departmentId });
+        changes.push({
+          fieldName: "department_id",
+          oldValue: course.departmentId,
+          newValue: patch.departmentId,
+        });
       }
       if (patch.academicLevel !== undefined && patch.academicLevel !== course.academicLevel) {
         if (!Number.isInteger(patch.academicLevel) || patch.academicLevel < 1) {
           throw validationError([
-            { field: "academicLevel", code: "INVALID", message: "المستوى الدراسي عدد صحيح لا يقل عن 1" },
+            {
+              field: "academicLevel",
+              code: "INVALID",
+              message: "المستوى الدراسي عدد صحيح لا يقل عن 1",
+            },
           ]);
         }
         next.academicLevel = patch.academicLevel;
-        changes.push({ fieldName: "academic_level", oldValue: String(course.academicLevel), newValue: String(patch.academicLevel) });
+        changes.push({
+          fieldName: "academic_level",
+          oldValue: String(course.academicLevel),
+          newValue: String(patch.academicLevel),
+        });
       }
 
       if (Object.keys(next).length > 0) {
@@ -332,7 +383,12 @@ export function createCourseService(repo: CourseRepository) {
     },
 
     /** نقل مقرر بين الأقسام: يبقى الربط متسقًا، والشعب القائمة لا تُمسّ. */
-    async transferDepartment(courseId: string, departmentId: string, actorId: string, reason?: string): Promise<Course> {
+    async transferDepartment(
+      courseId: string,
+      departmentId: string,
+      actorId: string,
+      reason?: string,
+    ): Promise<Course> {
       const course = await mustGetCourse(courseId);
       await mustGetDepartment(departmentId);
       if (course.departmentId === departmentId) {
@@ -352,13 +408,22 @@ export function createCourseService(repo: CourseRepository) {
     },
 
     /** تغيير حالة المقرر (مفعّل/موقوف/ملغي) بسبب مسجل. */
-    async setCourseStatus(courseId: string, status: CourseStatus, actorId: string, reason?: string): Promise<Course> {
+    async setCourseStatus(
+      courseId: string,
+      status: CourseStatus,
+      actorId: string,
+      reason?: string,
+    ): Promise<Course> {
       const course = await mustGetCourse(courseId);
       if (!(COURSE_STATUSES as string[]).includes(status)) {
-        throw validationError([{ field: "status", code: "INVALID", message: "الحالة مفعّل أو موقوف أو ملغي" }]);
+        throw validationError([
+          { field: "status", code: "INVALID", message: "الحالة مفعّل أو موقوف أو ملغي" },
+        ]);
       }
       if (status !== "active" && (reason === undefined || reason.trim().length === 0)) {
-        throw validationError([{ field: "reason", code: "REQUIRED", message: "سبب تغيير الحالة مطلوب" }]);
+        throw validationError([
+          { field: "reason", code: "REQUIRED", message: "سبب تغيير الحالة مطلوب" },
+        ]);
       }
       if (course.status === status) {
         return toCourse(course);
@@ -387,12 +452,20 @@ export function createCourseService(repo: CourseRepository) {
      * نفسه، وبلا دورات (لا متطلب يعتمد — مباشرة أو عبر سلسلة — على
      * هذا المقرر).
      */
-    async setPrerequisites(courseId: string, prerequisiteIds: string[], actorId: string): Promise<CourseDetails> {
+    async setPrerequisites(
+      courseId: string,
+      prerequisiteIds: string[],
+      actorId: string,
+    ): Promise<CourseDetails> {
       const course = await mustGetCourse(courseId);
       const unique = [...new Set(prerequisiteIds)];
       if (unique.includes(courseId)) {
         throw validationError([
-          { field: "prerequisiteIds", code: "SELF_PREREQUISITE", message: "المقرر لا يكون متطلبًا لنفسه" },
+          {
+            field: "prerequisiteIds",
+            code: "SELF_PREREQUISITE",
+            message: "المقرر لا يكون متطلبًا لنفسه",
+          },
         ]);
       }
       for (const id of unique) {
@@ -407,7 +480,11 @@ export function createCourseService(repo: CourseRepository) {
         const current = queue.shift()!;
         if (current === courseId) {
           throw validationError([
-            { field: "prerequisiteIds", code: "CYCLE", message: "المتطلبات تشكّل دورة مع هذا المقرر" },
+            {
+              field: "prerequisiteIds",
+              code: "CYCLE",
+              message: "المتطلبات تشكّل دورة مع هذا المقرر",
+            },
           ]);
         }
         if (visited.has(current)) continue;
@@ -421,7 +498,11 @@ export function createCourseService(repo: CourseRepository) {
         action: "course.prerequisites_updated",
         entityId: courseId,
         changes: [
-          { fieldName: "prerequisite_ids", oldValue: previous.join(","), newValue: unique.join(",") },
+          {
+            fieldName: "prerequisite_ids",
+            oldValue: previous.join(","),
+            newValue: unique.join(","),
+          },
         ],
       });
       return this.getCourseById(courseId);
@@ -439,7 +520,11 @@ export function createCourseService(repo: CourseRepository) {
       const department = await mustGetDepartment(departmentId);
       if (department.id === course.departmentId) {
         throw validationError([
-          { field: "departmentId", code: "OWNER_DEPARTMENT", message: "القسم المالك مستفيد أصلًا — لا يُضاف كمقرر خدمة" },
+          {
+            field: "departmentId",
+            code: "OWNER_DEPARTMENT",
+            message: "القسم المالك مستفيد أصلًا — لا يُضاف كمقرر خدمة",
+          },
         ]);
       }
       const existing = await repo.getServiceDepartments(courseId);
@@ -459,7 +544,11 @@ export function createCourseService(repo: CourseRepository) {
     },
 
     /** إزالة قسم مستفيد من مقرر خدمة. */
-    async removeServiceDepartment(courseId: string, departmentId: string, actorId: string): Promise<CourseDetails> {
+    async removeServiceDepartment(
+      courseId: string,
+      departmentId: string,
+      actorId: string,
+    ): Promise<CourseDetails> {
       await mustGetCourse(courseId);
       const existing = await repo.getServiceDepartments(courseId);
       if (existing.some((s) => s.departmentId === departmentId)) {
@@ -527,9 +616,12 @@ export function createCourseService(repo: CourseRepository) {
         );
       }
       if (params.departmentId) rows = rows.filter((c) => c.departmentId === params.departmentId);
-      if (params.academicLevel !== undefined) rows = rows.filter((c) => c.academicLevel === params.academicLevel);
+      if (params.academicLevel !== undefined)
+        rows = rows.filter((c) => c.academicLevel === params.academicLevel);
       if (params.status) rows = rows.filter((c) => c.status === params.status);
-      rows.sort((a, b) => a.academicLevel - b.academicLevel || a.courseCode.localeCompare(b.courseCode));
+      rows.sort(
+        (a, b) => a.academicLevel - b.academicLevel || a.courseCode.localeCompare(b.courseCode),
+      );
       const total = rows.length;
       const items = rows.slice((page - 1) * pageSize, page * pageSize);
       return { items, total, page, pageSize };
@@ -541,7 +633,9 @@ export function createCourseService(repo: CourseRepository) {
       const rows = (await repo.listCourses())
         .map(toCourse)
         .filter((c) => c.departmentId === departmentId);
-      rows.sort((a, b) => a.academicLevel - b.academicLevel || a.courseCode.localeCompare(b.courseCode));
+      rows.sort(
+        (a, b) => a.academicLevel - b.academicLevel || a.courseCode.localeCompare(b.courseCode),
+      );
       return rows;
     },
 
@@ -549,7 +643,9 @@ export function createCourseService(repo: CourseRepository) {
     async listTermCourses(termId: string): Promise<Course[]> {
       const courseIds = new Set(await repo.listSectionCourseIdsByTerm(termId));
       const rows = (await repo.listCourses()).map(toCourse).filter((c) => courseIds.has(c.id));
-      rows.sort((a, b) => a.academicLevel - b.academicLevel || a.courseCode.localeCompare(b.courseCode));
+      rows.sort(
+        (a, b) => a.academicLevel - b.academicLevel || a.courseCode.localeCompare(b.courseCode),
+      );
       return rows;
     },
 
@@ -589,7 +685,9 @@ export const supabaseCourseRepository: CourseRepository = {
   async getCourse(id) {
     const { data, error } = await getAdminClient()
       .from("courses")
-      .select("id, department_id, course_code, title, title_en, credit_hours, course_type, academic_level, status")
+      .select(
+        "id, department_id, course_code, title, title_en, credit_hours, course_type, academic_level, status",
+      )
       .eq("id", id)
       .maybeSingle();
     if (error) fail(error);
@@ -598,7 +696,9 @@ export const supabaseCourseRepository: CourseRepository = {
   async getCourseByCode(code) {
     const { data, error } = await getAdminClient()
       .from("courses")
-      .select("id, department_id, course_code, title, title_en, credit_hours, course_type, academic_level, status")
+      .select(
+        "id, department_id, course_code, title, title_en, credit_hours, course_type, academic_level, status",
+      )
       .eq("course_code", code)
       .maybeSingle();
     if (error) fail(error);
@@ -607,7 +707,9 @@ export const supabaseCourseRepository: CourseRepository = {
   async listCourses() {
     const { data, error } = await getAdminClient()
       .from("courses")
-      .select("id, department_id, course_code, title, title_en, credit_hours, course_type, academic_level, status");
+      .select(
+        "id, department_id, course_code, title, title_en, credit_hours, course_type, academic_level, status",
+      );
     if (error) fail(error);
     return ((data ?? []) as Array<Record<string, unknown>>).map(mapCourseRow);
   },
@@ -673,7 +775,9 @@ export const supabaseCourseRepository: CourseRepository = {
       .select("prerequisite_course_id")
       .eq("course_id", courseId);
     if (error) fail(error);
-    return ((data ?? []) as Array<{ prerequisite_course_id: string }>).map((r) => r.prerequisite_course_id);
+    return ((data ?? []) as Array<{ prerequisite_course_id: string }>).map(
+      (r) => r.prerequisite_course_id,
+    );
   },
   async setPrerequisites(courseId, prerequisiteIds) {
     const supabase = getAdminClient();
