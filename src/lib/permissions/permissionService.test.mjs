@@ -15,11 +15,11 @@ for (const role of ROLES) {
   test(`مطابقة دور ${role} للمصفوفة كاملة`, () => {
     const svc = createPermissionService();
     const q = svc.queryUser({ role, departmentId: dept });
-    for (const module of MODULES) {
-      const expected = [...(DEFAULT_MATRIX[role][module] ?? [])].sort(
+    for (const moduleName of MODULES) {
+      const expected = [...(DEFAULT_MATRIX[role][moduleName] ?? [])].sort(
         (a, b) => ACTIONS.indexOf(a) - ACTIONS.indexOf(b),
       );
-      assert.deepEqual(q.permissions[module], expected, `${role}/${module}`);
+      assert.deepEqual(q.permissions[moduleName], expected, `${role}/${moduleName}`);
     }
     const expectedCodes = Object.entries(DEFAULT_MATRIX[role])
       .flatMap(([m, acts]) => acts.map((a) => `${m}:${a}`))
@@ -37,7 +37,7 @@ test("الكتالوج: 12 وحدة × 6 إجراءات والأدوار الخ�
 test("فصل التنفيذ عن الاعتماد: الاعتماد للرئيس فقط", () => {
   const svc = createPermissionService();
   for (const role of ["admin", "supervisor", "doctor", "student"])
-    for (const module of MODULES) assert.equal(svc.has(role, module, "approve"), false, role);
+    for (const moduleName of MODULES) assert.equal(svc.has(role, moduleName, "approve"), false, role);
   assert.equal(svc.has("head", "requests", "approve"), true);
   assert.throws(() => svc.grant("supervisor", "requests", "approve", "admin-1"), /الاعتماد/);
 });

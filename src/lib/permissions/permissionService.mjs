@@ -209,13 +209,13 @@ export class PermissionService {
     const key = `${role}|${departmentId ?? ""}`;
     if (this.cache.has(key)) return this.cache.get(key);
     const permissions = {};
-    for (const module of MODULES) permissions[module] = [];
+    for (const moduleName of MODULES) permissions[moduleName] = [];
     for (const c of this.grants.get(role)) {
-      const [module, action] = c.split(":");
-      permissions[module].push(action);
+      const [moduleName, action] = c.split(":");
+      permissions[moduleName].push(action);
     }
-    for (const module of MODULES)
-      permissions[module].sort((a, b) => ACTIONS.indexOf(a) - ACTIONS.indexOf(b));
+    for (const moduleName of MODULES)
+      permissions[moduleName].sort((a, b) => ACTIONS.indexOf(a) - ACTIONS.indexOf(b));
     const result = Object.freeze({
       role,
       scope,
@@ -339,13 +339,13 @@ export class DbPermissionService {
     if (this.cache.has(key)) return this.cache.get(key);
     const codes = await this.repository.listCodes(role);
     const permissions = {};
-    for (const module of MODULES) permissions[module] = [];
+    for (const moduleName of MODULES) permissions[moduleName] = [];
     for (const c of codes) {
-      const [module, action] = c.split(":");
-      if (permissions[module]) permissions[module].push(action);
+      const [moduleName, action] = c.split(":");
+      if (permissions[moduleName]) permissions[moduleName].push(action);
     }
-    for (const module of MODULES)
-      permissions[module].sort((a, b) => ACTIONS.indexOf(a) - ACTIONS.indexOf(b));
+    for (const moduleName of MODULES)
+      permissions[moduleName].sort((a, b) => ACTIONS.indexOf(a) - ACTIONS.indexOf(b));
     const result = Object.freeze({
       role,
       scope,
