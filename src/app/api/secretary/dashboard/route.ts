@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isTokenRevoked, verifyAuthToken } from "@/lib/auth/sessionStore";
+import { withAuth } from "@/lib/auth/identity";
 import { getAdminClient } from "@/lib/supabase/admin";
 import {
   computeSecretaryDashboard,
@@ -22,13 +22,6 @@ import {
  * sections، ولا يُسقط اللوحة ولا يُختلق رقم.
  */
 
-function extractBearerToken(request: NextRequest): string | null {
-  const authHeader = request.headers.get("authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
-  const token = authHeader.slice(7).trim();
-  return token.length > 0 ? token : null;
-}
-
 async function fetchRows(
   supabase: ReturnType<typeof getAdminClient>,
   table: string,
@@ -42,16 +35,10 @@ async function fetchRows(
   }
 }
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
-  const token = extractBearerToken(request);
-  if (!token) {
-    return NextResponse.json({ success: false, message: "غير مصرح بالوصول" }, { status: 401 });
-  }
-  const verified = verifyAuthToken(token);
-  if (!verified.valid || !verified.payload || isTokenRevoked(token)) {
-    return NextResponse.json({ success: false, message: "غير مصرح بالوصول" }, { status: 401 });
-  }
-  const userId = verified.payload.sub;
+// التحقق من الهوية مركزيًا عبر طبقة الهوية (withAuth)؛ بوابة الدور
+// أدناه منطق صلاحية خاص بالخدمة يبقى كما هو فوق سياق الهوية.
+export const GET = withAuth(async (_request, identity) => {
+  const userId = identity.userId;
 
   let supabase: ReturnType<typeof getAdminClient>;
   try {
@@ -126,4 +113,4 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   });
 
   return NextResponse.json({ success: true, roles: roleNames, ...dashboard }, { status: 200 });
-}
+});

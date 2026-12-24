@@ -1,8 +1,55 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
-import { describe, expect, it, beforeAll } from "vitest";
+import { describe, expect, it, beforeAll, vi } from "vitest";
 import { GET, POST } from "./route";
-import { createSession, signAuthToken } from "../../../../lib/auth/sessionStore";
+import { createSession } from "../../../../lib/auth/sessionStore";
 import { getActivityLogs } from "../../../../lib/audit/activityLogger";
+
+// طبقة الهوية تجلب المستخدم من قاعدة البيانات؛ عميل admin مُمثَّل بصفوف
+// مستخدمين نشطين لمستخدمي الاختبار — لا قاعدة حقيقية.
+vi.mock("@/lib/supabase/admin", () => ({ getAdminClient: vi.fn() }));
+
+import { getAdminClient } from "@/lib/supabase/admin";
+
+const mockedGetAdminClient = vi.mocked(getAdminClient);
+
+type Row = Record<string, unknown>;
+
+function makeMockClient(db: Record<string, Row[]>): SupabaseClient {
+  const client = {
+    from(table: string) {
+      let selected: Row[] = db[table] ?? [];
+      const builder = {
+        select() {
+          return builder;
+        },
+        eq(column: string, value: unknown) {
+          selected = selected.filter((row) => row[column] === value);
+          return builder;
+        },
+        in(column: string, values: unknown[]) {
+          selected = selected.filter((row) => values.includes(row[column]));
+          return builder;
+        },
+        async maybeSingle() {
+          return { data: selected[0] ?? null, error: null };
+        },
+        insert() {
+          return Promise.resolve({ error: null });
+        },
+        then(resolve: (value: { data: Row[]; error: null }) => void) {
+          resolve({ data: selected, error: null });
+        },
+      };
+      return builder;
+    },
+  };
+  return client as unknown as SupabaseClient;
+}
+
+const TEST_USERS = ["usr_vitest_101", "usr_vitest_102", "usr_vitest_103", "usr_vitest_104"].map(
+  (id) => ({ id, full_name: "مستخدم اختبار", email: `${id}@uniaxis.test`, status: "active" }),
+);
 
 const ENDPOINT_URL = "http://localhost:3000/api/auth/logout";
 
@@ -10,6 +57,18 @@ const ENDPOINT_URL = "http://localhost:3000/api/auth/logout";
 // الاختبارات تحقن قيمة اختبارية صريحة.
 beforeAll(() => {
   process.env.AUTH_SECRET = "test-only-secret-value";
+});
+
+beforeAll(() => {
+  mockedGetAdminClient.mockReturnValue(
+    makeMockClient({
+      users: TEST_USERS,
+      user_roles: [],
+      roles: [],
+      user_departments: [],
+      academic_departments: [],
+    }),
+  );
 });
 
 function buildRequest(
@@ -62,7 +121,7 @@ describe("POST /api/auth/logout", () => {
   });
 
   it("2. يعالج الجلسة منتهية الصلاحية أصلاً بإضافة بصمة الرمز لقائمة الإبطال وإرجاع 200 OK (§3.4 #2)", async () => {
-    const { token: expiredToken } = signAuthToken({
+    const { token: expiredToken } = createSession({
       userId: "usr_vitest_102",
       sessionId: "sess_vitest_expired",
       ttlMs: -10_000,
