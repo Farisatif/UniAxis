@@ -80,7 +80,11 @@ function makeDeps(overrides: Partial<IdentityDeps> = {}): FakeState {
   const deps: IdentityDeps = {
     verifyToken: (token) =>
       token === "token-1"
-        ? { valid: true, expired: false, payload: { sub: "user-1", sid: "session-1", iat: NOW - 60_000, exp: NOW + 3_600_000 } }
+        ? {
+            valid: true,
+            expired: false,
+            payload: { sub: "user-1", sid: "session-1", iat: NOW - 60_000, exp: NOW + 3_600_000 },
+          }
         : { valid: false },
     isRevoked: () => false,
     getSession: () => makeSession(),
@@ -377,7 +381,12 @@ describe("تكامل مع مخزن الجلسات الحقيقي", () => {
     const logs: RejectionLogEntry[] = [];
     const deps = realDeps(logs);
     const payload = Buffer.from(
-      JSON.stringify({ sub: "user-1", sid: "real-session-1", iat: Date.now(), exp: Date.now() + 3_600_000 }),
+      JSON.stringify({
+        sub: "user-1",
+        sid: "real-session-1",
+        iat: Date.now(),
+        exp: Date.now() + 3_600_000,
+      }),
       "utf8",
     ).toString("base64url");
     const forged = `${payload}.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`;

@@ -170,7 +170,9 @@ export function createUserDepartmentService(repo: UserDepartmentRepository) {
 
   /** روابط المستخدم النشطة فقط (الربط النشط هو نطاق عمله). */
   async function activeLinks(userId: string): Promise<LinkRow[]> {
-    return (await repo.getLinks(userId)).filter((l) => toMembershipStatus(l.membershipStatus) === "active");
+    return (await repo.getLinks(userId)).filter(
+      (l) => toMembershipStatus(l.membershipStatus) === "active",
+    );
   }
 
   async function hasDepartmentalRole(userId: string): Promise<boolean> {
@@ -180,7 +182,10 @@ export function createUserDepartmentService(repo: UserDepartmentRepository) {
 
   async function isGeneralAdmin(userId: string): Promise<boolean> {
     const roles = await repo.getUserRoles(userId);
-    return roles.includes("admin") && !roles.some((r) => (DEPARTMENTAL_ROLES as readonly string[]).includes(r));
+    return (
+      roles.includes("admin") &&
+      !roles.some((r) => (DEPARTMENTAL_ROLES as readonly string[]).includes(r))
+    );
   }
 
   return {
@@ -198,7 +203,11 @@ export function createUserDepartmentService(repo: UserDepartmentRepository) {
       const department = await mustGetDepartment(departmentId);
       if (department.status !== "active") {
         throw validationError([
-          { field: "departmentId", code: "INACTIVE_DEPARTMENT", message: "القسم غير فعّال — لا يُربط به مستخدم جديد" },
+          {
+            field: "departmentId",
+            code: "INACTIVE_DEPARTMENT",
+            message: "القسم غير فعّال — لا يُربط به مستخدم جديد",
+          },
         ]);
       }
       const existing = await activeLinks(userId);
@@ -238,7 +247,11 @@ export function createUserDepartmentService(repo: UserDepartmentRepository) {
       const department = await mustGetDepartment(departmentId);
       if (department.status !== "active") {
         throw validationError([
-          { field: "departmentId", code: "INACTIVE_DEPARTMENT", message: "القسم غير فعّال — لا يُنقل إليه مستخدم" },
+          {
+            field: "departmentId",
+            code: "INACTIVE_DEPARTMENT",
+            message: "القسم غير فعّال — لا يُنقل إليه مستخدم",
+          },
         ]);
       }
       const existing = await activeLinks(userId);
@@ -322,10 +335,17 @@ export function createUserDepartmentService(repo: UserDepartmentRepository) {
       for (const link of links) {
         const department = await repo.getDepartment(link.departmentId);
         if (department) {
-          result.push({ userId, department, membershipStatus: toMembershipStatus(link.membershipStatus) });
+          result.push({
+            userId,
+            department,
+            membershipStatus: toMembershipStatus(link.membershipStatus),
+          });
         }
       }
-      return result.sort((a, b) => (a.membershipStatus === "active" ? -1 : 1) - (b.membershipStatus === "active" ? -1 : 1));
+      return result.sort(
+        (a, b) =>
+          (a.membershipStatus === "active" ? -1 : 1) - (b.membershipStatus === "active" ? -1 : 1),
+      );
     },
 
     /**
@@ -346,7 +366,13 @@ export function createUserDepartmentService(repo: UserDepartmentRepository) {
         total += 1;
         for (const role of roles.length > 0 ? roles : ["(بلا دور)"]) {
           const list = byRole[role] ?? [];
-          list.push({ userId: user.id, fullName: user.fullName, email: user.email, roles, membershipStatus: "active" });
+          list.push({
+            userId: user.id,
+            fullName: user.fullName,
+            email: user.email,
+            roles,
+            membershipStatus: "active",
+          });
           byRole[role] = list;
         }
       }
@@ -374,7 +400,8 @@ export function createUserDepartmentService(repo: UserDepartmentRepository) {
           entry.changes.find((c) => c.fieldName === name)?.newValue ?? null;
         return {
           userId,
-          fromDepartmentId: entry.changes.find((c) => c.fieldName === "department_id")?.oldValue ?? null,
+          fromDepartmentId:
+            entry.changes.find((c) => c.fieldName === "department_id")?.oldValue ?? null,
           toDepartmentId: field("department_id") ?? "",
           reason: field("reason"),
           actorId: entry.actorId,
@@ -395,11 +422,20 @@ export function createUserDepartmentService(repo: UserDepartmentRepository) {
       for (const user of users) {
         const roles = await repo.getUserRoles(user.id);
         const links = await activeLinks(user.id);
-        if (links.length === 0 && roles.some((r) => (DEPARTMENTAL_ROLES as readonly string[]).includes(r))) {
+        if (
+          links.length === 0 &&
+          roles.some((r) => (DEPARTMENTAL_ROLES as readonly string[]).includes(r))
+        ) {
           unlinkedWorkingUsers.push({ userId: user.id, roles });
         }
-        if (links.length > 1 && roles.some((r) => (DEPARTMENTAL_ROLES as readonly string[]).includes(r))) {
-          conflictingLinks.push({ userId: user.id, departmentIds: links.map((l) => l.departmentId) });
+        if (
+          links.length > 1 &&
+          roles.some((r) => (DEPARTMENTAL_ROLES as readonly string[]).includes(r))
+        ) {
+          conflictingLinks.push({
+            userId: user.id,
+            departmentIds: links.map((l) => l.departmentId),
+          });
         }
         for (const link of links) {
           const department = await repo.getDepartment(link.departmentId);
@@ -445,7 +481,9 @@ export const supabaseUserDepartmentRepository: UserDepartmentRepository = {
       : null;
   },
   async listUsers() {
-    const { data, error } = await getAdminClient().from("users").select("id, full_name, email, status");
+    const { data, error } = await getAdminClient()
+      .from("users")
+      .select("id, full_name, email, status");
     if (error) fail(error);
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
       id: String(r.id),
@@ -514,7 +552,10 @@ export const supabaseUserDepartmentRepository: UserDepartmentRepository = {
     if (error) fail(error);
   },
   async deleteLinks(userId) {
-    const { error } = await getAdminClient().from("user_departments").delete().eq("user_id", userId);
+    const { error } = await getAdminClient()
+      .from("user_departments")
+      .delete()
+      .eq("user_id", userId);
     if (error) fail(error);
   },
   async updateLinkStatus(userId, departmentId, status) {
@@ -616,5 +657,6 @@ export const supabaseUserDepartmentRepository: UserDepartmentRepository = {
 };
 
 /** خدمة ربط المستخدمين بالأقسام الجاهزة للخدمات المستهلكة (مستودع Supabase). */
-export const userDepartmentService: UserDepartmentService =
-  createUserDepartmentService(supabaseUserDepartmentRepository);
+export const userDepartmentService: UserDepartmentService = createUserDepartmentService(
+  supabaseUserDepartmentRepository,
+);

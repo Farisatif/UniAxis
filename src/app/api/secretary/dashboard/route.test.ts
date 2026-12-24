@@ -77,7 +77,12 @@ function seedDb(roleName: string): Record<string, Row[]> {
   const today = todayInAden();
   return {
     users: [
-      { id: "user-1", full_name: "مشرف اختبار", email: "supervisor@uniaxis.test", status: "active" },
+      {
+        id: "user-1",
+        full_name: "مشرف اختبار",
+        email: "supervisor@uniaxis.test",
+        status: "active",
+      },
     ],
     user_departments: [],
     academic_departments: [],

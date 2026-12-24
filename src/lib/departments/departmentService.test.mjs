@@ -1,8 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  createDepartmentStore, listDepartments, createDepartment, updateDepartment,
-  getDepartmentSummary, setDepartmentStatus, activeDepartmentOptions, eligibleOptions,
+  createDepartmentStore,
+  listDepartments,
+  createDepartment,
+  updateDepartment,
+  getDepartmentSummary,
+  setDepartmentStatus,
+  activeDepartmentOptions,
+  eligibleOptions,
 } from "./departmentService.mjs";
 
 function seeded() {
@@ -14,7 +20,15 @@ function seeded() {
     ],
     counters: { "dept-1": { sections: 4, students: 120, doctors: 9 } },
     departments: [
-      { id: "dept-1", name: "تقنية المعلومات", code: "IT", description: "", headId: "p1", supervisorId: "p2", status: "active" },
+      {
+        id: "dept-1",
+        name: "تقنية المعلومات",
+        code: "IT",
+        description: "",
+        headId: "p1",
+        supervisorId: "p2",
+        status: "active",
+      },
     ],
     seq: 2,
   });
@@ -22,7 +36,12 @@ function seeded() {
 
 test("إنشاء قسم يظهر في القوائم فورًا", () => {
   const s = seeded();
-  const d = createDepartment(s, { name: "علوم الحاسوب", code: "CS", headId: "p1", supervisorId: "p2" });
+  const d = createDepartment(s, {
+    name: "علوم الحاسوب",
+    code: "CS",
+    headId: "p1",
+    supervisorId: "p2",
+  });
   assert.equal(d.statusLabel, "نشط");
   assert.ok(listDepartments(s).some((x) => x.id === d.id));
   assert.ok(activeDepartmentOptions(s).some((x) => x.id === d.id));
@@ -42,7 +61,10 @@ test("رفض حقول ناقصة", () => {
 test("رفض تعيين غير مؤهل", () => {
   const s = seeded();
   assert.throws(() => createDepartment(s, { name: "أ", code: "A", headId: "p3" }), /غير مؤهل/);
-  assert.throws(() => createDepartment(s, { name: "أ", code: "A", supervisorId: "p1" }), /غير مؤهل/);
+  assert.throws(
+    () => createDepartment(s, { name: "أ", code: "A", supervisorId: "p1" }),
+    /غير مؤهل/,
+  );
 });
 
 test("بحث بالاسم أو الرمز", () => {
@@ -86,6 +108,12 @@ test("إيقاف يحتاج تأكيدًا وينعكس على قوائم الا
 
 test("قوائم المؤهلين حسب الدور", () => {
   const s = seeded();
-  assert.deepEqual(eligibleOptions(s, "head").map((x) => x.id), ["p1"]);
-  assert.deepEqual(eligibleOptions(s, "supervisor").map((x) => x.id), ["p2"]);
+  assert.deepEqual(
+    eligibleOptions(s, "head").map((x) => x.id),
+    ["p1"],
+  );
+  assert.deepEqual(
+    eligibleOptions(s, "supervisor").map((x) => x.id),
+    ["p2"],
+  );
 });

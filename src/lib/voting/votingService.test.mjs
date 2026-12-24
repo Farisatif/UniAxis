@@ -100,8 +100,12 @@ test("رفض قبل البدء وبعد الانتهاء (FR-089 / BR-007) وق�
   const svc = createVotingService();
   const poll = makePoll(svc);
   assert.throws(
-    () => svc.castVote(poll.id, { voterId: "stu-1", optionId: poll.options[0].id,
-      at: "2026-12-24T08:00:00+03:00" }),
+    () =>
+      svc.castVote(poll.id, {
+        voterId: "stu-1",
+        optionId: poll.options[0].id,
+        at: "2026-12-24T08:00:00+03:00",
+      }),
     /لم يبدأ/,
   );
   svc.openPoll(poll.id, { by: "head.it", at: START });
@@ -201,7 +205,11 @@ test("تصويت جداول اختبارات (§3.7.2) واستفتاء إدار
     type: "exam_schedule",
     options: ["الجدول الأول", "الجدول الثاني", "الجدول الثالث"],
   });
-  const ref = makePoll(svc, { title: "استفتاء إداري", type: "referendum", options: ["موافق", "غير موافق"] });
+  const ref = makePoll(svc, {
+    title: "استفتاء إداري",
+    type: "referendum",
+    options: ["موافق", "غير موافق"],
+  });
   assert.equal(svc.listPolls().length, 2);
   assert.equal(exam.options.length, 3); // FR-084: جدولان أو ثلاثة بديلة
   assert.equal(ref.type, "referendum");
@@ -210,12 +218,23 @@ test("تصويت جداول اختبارات (§3.7.2) واستفتاء إدار
 test("نطاق الأهلية وأهلية المرشحين الأشخاص (3.1)", () => {
   const svc = createVotingService();
   assert.throws(() => makePoll(svc, { eligibilityScope: "department_students" }), /القسم/);
-  const poll = makePoll(svc, { eligibilityScope: "department_students", departmentId: "IT",
-    options: [{ label: "مرشح أ", personId: "stu-10" }, { label: "مرشح ب", personId: "stu-11" }] });
+  const poll = makePoll(svc, {
+    eligibilityScope: "department_students",
+    departmentId: "IT",
+    options: [
+      { label: "مرشح أ", personId: "stu-10" },
+      { label: "مرشح ب", personId: "stu-11" },
+    ],
+  });
   assert.equal(poll.eligibilityScope, "department_students");
   assert.equal(poll.departmentId, "IT");
-  assert.throws(() => makePoll(svc, {
-    options: [{ label: "مرشح أ", personId: "stu-10", personEligible: false }, "مرشح ب"] }), /غير مؤهل للترشح/);
+  assert.throws(
+    () =>
+      makePoll(svc, {
+        options: [{ label: "مرشح أ", personId: "stu-10", personEligible: false }, "مرشح ب"],
+      }),
+    /غير مؤهل للترشح/,
+  );
   assert.throws(() => makePoll(svc, { eligibilityScope: "everyone" }), /نطاق/);
 });
 
@@ -223,32 +242,52 @@ test("اختيار متعدد مقابل واحد (3.1)", () => {
   const svc = createVotingService();
   const multi = makePoll(svc, { choiceType: "multiple" });
   svc.openPoll(multi.id, { by: "head.it", at: START });
-  svc.castVote(multi.id, { voterId: "stu-1",
-    optionIds: [multi.options[0].id, multi.options[1].id], at: DURING });
+  svc.castVote(multi.id, {
+    voterId: "stu-1",
+    optionIds: [multi.options[0].id, multi.options[1].id],
+    at: DURING,
+  });
   assert.equal(svc.hasVoted(multi.id, "stu-1"), true);
   const single = makePoll(svc, { title: "تصويت آخر" });
   svc.openPoll(single.id, { by: "head.it", at: START });
-  assert.throws(() => svc.castVote(single.id, { voterId: "stu-1",
-    optionIds: [single.options[0].id, single.options[1].id], at: DURING }), /اختيار واحد/);
+  assert.throws(
+    () =>
+      svc.castVote(single.id, {
+        voterId: "stu-1",
+        optionIds: [single.options[0].id, single.options[1].id],
+        at: DURING,
+      }),
+    /اختيار واحد/,
+  );
 });
 
 test("منع تعديل التعريف بعد البدء وإلغاء موثق يحتفظ بالسجل (3.1/3.2)", () => {
   const svc = createVotingService();
   const poll = makePoll(svc);
-  const edited = svc.updatePollDefinition(poll.id,
-    { title: "عنوان معدّل قبل البدء", by: "head.it", at: "2026-12-24T08:00:00+03:00" });
+  const edited = svc.updatePollDefinition(poll.id, {
+    title: "عنوان معدّل قبل البدء",
+    by: "head.it",
+    at: "2026-12-24T08:00:00+03:00",
+  });
   assert.equal(edited.title, "عنوان معدّل قبل البدء");
   svc.openPoll(poll.id, { by: "head.it", at: START });
-  assert.throws(() => svc.updatePollDefinition(poll.id,
-    { title: "تعديل ممنوع", by: "head.it", at: DURING }), /ألغه وأعد إنشاءه/);
+  assert.throws(
+    () => svc.updatePollDefinition(poll.id, { title: "تعديل ممنوع", by: "head.it", at: DURING }),
+    /ألغه وأعد إنشاءه/,
+  );
   assert.throws(() => svc.cancelPoll(poll.id, { by: "head.it", reason: " " }), /سبب موثق/);
-  const cancelled = svc.cancelPoll(poll.id,
-    { by: "head.it", reason: "خطأ في قائمة المرشحين", at: DURING });
+  const cancelled = svc.cancelPoll(poll.id, {
+    by: "head.it",
+    reason: "خطأ في قائمة المرشحين",
+    at: DURING,
+  });
   assert.equal(cancelled.status, "cancelled");
   assert.equal(cancelled.cancelReason, "خطأ في قائمة المرشحين");
   assert.ok(svc.getAuditLog(poll.id).some((e) => e.event === "cancelled"));
-  assert.throws(() => svc.castVote(poll.id,
-    { voterId: "stu-1", optionId: poll.options[0].id, at: DURING }), /ليس مفتوحًا/);
+  assert.throws(
+    () => svc.castVote(poll.id, { voterId: "stu-1", optionId: poll.options[0].id, at: DURING }),
+    /ليس مفتوحًا/,
+  );
 });
 
 test("فتح وإغلاق تلقائيان عند البداية والنهاية (3.2)", () => {

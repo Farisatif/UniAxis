@@ -53,7 +53,8 @@ export interface InstructorProfile {
   department: DepartmentRef | null;
 }
 
-export type AlertCode = "SUSPENDED" | "INACTIVE" | "ON_LEAVE" | "SECONDED" | "CROSS_DEPARTMENT" | "ALREADY_ASSIGNED";
+export type AlertCode =
+  "SUSPENDED" | "INACTIVE" | "ON_LEAVE" | "SECONDED" | "CROSS_DEPARTMENT" | "ALREADY_ASSIGNED";
 
 export interface InstructorAlert {
   code: AlertCode;
@@ -175,7 +176,11 @@ export interface InstructorRepository {
   getCourse(id: string): Promise<CourseRow | null>;
   getTerm(id: string): Promise<TermRow | null>;
   getCurrentTerm(todayAden: string): Promise<TermRow | null>;
-  createAssignment(input: { instructorId: string; sectionId: string; assignmentType: string }): Promise<AssignmentRow>;
+  createAssignment(input: {
+    instructorId: string;
+    sectionId: string;
+    assignmentType: string;
+  }): Promise<AssignmentRow>;
   getAssignment(id: string): Promise<AssignmentRow | null>;
   setAssignmentStatus(id: string, status: "active" | "cancelled"): Promise<void>;
   listAssignmentsByInstructor(instructorId: string): Promise<AssignmentRow[]>;
@@ -358,11 +363,15 @@ export function createInstructorService(
       ]);
       const email = input.email.trim().toLowerCase();
       if (!EMAIL_PATTERN.test(email)) {
-        throw validationError([{ field: "email", code: "INVALID", message: "صيغة البريد غير صحيحة" }]);
+        throw validationError([
+          { field: "email", code: "INVALID", message: "صيغة البريد غير صحيحة" },
+        ]);
       }
       const department = await repo.getDepartment(input.departmentId);
       if (!department) {
-        throw validationError([{ field: "departmentId", code: "NOT_FOUND", message: "القسم غير موجود" }]);
+        throw validationError([
+          { field: "departmentId", code: "NOT_FOUND", message: "القسم غير موجود" },
+        ]);
       }
       if (await repo.findInstructorByEmployeeNumber(input.employeeNumber.trim())) {
         throw conflict("الرقم الوظيفي مستخدم لدكتور آخر");
@@ -413,7 +422,11 @@ export function createInstructorService(
         changes.employeeNumber.trim() !== row.employeeNumber
       ) {
         throw validationError([
-          { field: "employeeNumber", code: "IMMUTABLE", message: "الرقم الوظيفي ثابت لا يتغير بعد الإنشاء" },
+          {
+            field: "employeeNumber",
+            code: "IMMUTABLE",
+            message: "الرقم الوظيفي ثابت لا يتغير بعد الإنشاء",
+          },
         ]);
       }
       const user = await repo.getUser(row.userId);
@@ -424,12 +437,18 @@ export function createInstructorService(
       const userChanges: { fullName?: string; email?: string } = {};
       if (changes.fullName !== undefined && changes.fullName.trim() !== user.fullName) {
         userChanges.fullName = changes.fullName.trim();
-        auditChanges.push({ fieldName: "full_name", oldValue: user.fullName, newValue: userChanges.fullName });
+        auditChanges.push({
+          fieldName: "full_name",
+          oldValue: user.fullName,
+          newValue: userChanges.fullName,
+        });
       }
       if (changes.email !== undefined) {
         const email = changes.email.trim().toLowerCase();
         if (!EMAIL_PATTERN.test(email)) {
-          throw validationError([{ field: "email", code: "INVALID", message: "صيغة البريد غير صحيحة" }]);
+          throw validationError([
+            { field: "email", code: "INVALID", message: "صيغة البريد غير صحيحة" },
+          ]);
         }
         if (email !== user.email) {
           const existing = await repo.findUserByEmail(email);
@@ -470,7 +489,12 @@ export function createInstructorService(
         await repo.updateInstructor(id, instructorChanges);
       }
       if (auditChanges.length > 0) {
-        await repo.writeAudit({ actorId, action: "instructor.updated", entityId: id, changes: auditChanges });
+        await repo.writeAudit({
+          actorId,
+          action: "instructor.updated",
+          entityId: id,
+          changes: auditChanges,
+        });
       }
       return toProfile(await mustGetInstructor(id));
     },
@@ -519,7 +543,9 @@ export function createInstructorService(
       const row = await mustGetInstructor(id);
       const department = await repo.getDepartment(departmentId);
       if (!department) {
-        throw validationError([{ field: "departmentId", code: "NOT_FOUND", message: "القسم غير موجود" }]);
+        throw validationError([
+          { field: "departmentId", code: "NOT_FOUND", message: "القسم غير موجود" },
+        ]);
       }
       const currentIds = await repo.getUserDepartmentIds(row.userId);
       const previousId = currentIds[0] ?? null;
@@ -566,7 +592,9 @@ export function createInstructorService(
     },
 
     /** استعلام بالمعرّف للخدمات المستهلكة: البيانات والحالة والقسم والمقررات. */
-    async getInstructorById(id: string): Promise<InstructorProfile & { courses: InstructorCourse[] }> {
+    async getInstructorById(
+      id: string,
+    ): Promise<InstructorProfile & { courses: InstructorCourse[] }> {
       const profile = await toProfile(await mustGetInstructor(id));
       return { ...profile, courses: await coursesOf(id) };
     },
@@ -588,9 +616,7 @@ export function createInstructorService(
           profiles.push(await toProfile(row));
         }
       }
-      return options.forAssignment
-        ? profiles.filter((p) => p.status !== "inactive")
-        : profiles;
+      return options.forAssignment ? profiles.filter((p) => p.status !== "inactive") : profiles;
     },
 
     /**
@@ -698,7 +724,11 @@ export function createInstructorService(
         throw conflict("الإسناد ملغي أصلًا — لا يُنقل");
       }
       const profile = await toProfile(await mustGetInstructor(assignment.instructorId));
-      const eligibility = await eligibilityFor(profile, newSectionId, options.crossDepartmentApproval);
+      const eligibility = await eligibilityFor(
+        profile,
+        newSectionId,
+        options.crossDepartmentApproval,
+      );
       if (!eligibility.eligible) {
         throw conflict(eligibility.alerts[0]?.message ?? "الدكتور غير مؤهل لهذا الإسناد");
       }
@@ -756,7 +786,8 @@ function fail(error: unknown): never {
   throw internalError(undefined, error);
 }
 
-const INSTRUCTOR_SELECT = "id, user_id, employee_number, specialization, academic_degree, academic_status";
+const INSTRUCTOR_SELECT =
+  "id, user_id, employee_number, specialization, academic_degree, academic_status";
 
 export const supabaseInstructorRepository: InstructorRepository = {
   async findUserByEmail(email) {
@@ -944,7 +975,12 @@ export const supabaseInstructorRepository: InstructorRepository = {
       .select("id, name, start_date, end_date")
       .order("start_date", { ascending: false });
     if (error) fail(error);
-    const terms = (data ?? []) as Array<{ id: string; name: string; start_date: string; end_date: string }>;
+    const terms = (data ?? []) as Array<{
+      id: string;
+      name: string;
+      start_date: string;
+      end_date: string;
+    }>;
     const containing = terms.find((t) => t.start_date <= todayAden && todayAden <= t.end_date);
     const picked = containing ?? terms.find((t) => t.start_date <= todayAden);
     return picked
@@ -1051,5 +1087,6 @@ function mapAssignment(row: Record<string, unknown>): AssignmentRow {
 }
 
 /** خدمة الدكاترة الجاهزة للخدمات المستهلكة (مستودع Supabase). */
-export const instructorService: InstructorService =
-  createInstructorService(supabaseInstructorRepository);
+export const instructorService: InstructorService = createInstructorService(
+  supabaseInstructorRepository,
+);

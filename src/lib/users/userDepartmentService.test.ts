@@ -21,10 +21,32 @@ function makeRepo(): UserDepartmentRepository & {
   levels: Map<string, string>;
 } {
   const users = new Map<string, UserRow>([
-    ["user-student", { id: "user-student", fullName: "أحمد الطالب", email: "ahmed@uniaxis.edu.ye", status: "active" }],
-    ["user-doctor", { id: "user-doctor", fullName: "د. سالم", email: "salem@uniaxis.edu.ye", status: "active" }],
-    ["user-admin", { id: "user-admin", fullName: "مدير النظام", email: "admin@uniaxis.edu.ye", status: "active" }],
-    ["user-head", { id: "user-head", fullName: "رئيس القسم", email: "head@uniaxis.edu.ye", status: "active" }],
+    [
+      "user-student",
+      {
+        id: "user-student",
+        fullName: "أحمد الطالب",
+        email: "ahmed@uniaxis.edu.ye",
+        status: "active",
+      },
+    ],
+    [
+      "user-doctor",
+      { id: "user-doctor", fullName: "د. سالم", email: "salem@uniaxis.edu.ye", status: "active" },
+    ],
+    [
+      "user-admin",
+      {
+        id: "user-admin",
+        fullName: "مدير النظام",
+        email: "admin@uniaxis.edu.ye",
+        status: "active",
+      },
+    ],
+    [
+      "user-head",
+      { id: "user-head", fullName: "رئيس القسم", email: "head@uniaxis.edu.ye", status: "active" },
+    ],
   ]);
   const roles = new Map<string, string[]>([
     ["user-student", ["student"]],
@@ -127,7 +149,9 @@ const ACTOR = "admin-1";
 describe("ربط المستخدم بالأقسام — الربط عند الإنشاء", () => {
   it("ربط طالب بقسمه ومستواه: يظهر في قوائم قسمه فقط", async () => {
     const { service } = makeService();
-    const link = await service.linkUser("user-student", "dept-it", ACTOR, { studentLevel: "المستوى الثاني" });
+    const link = await service.linkUser("user-student", "dept-it", ACTOR, {
+      studentLevel: "المستوى الثاني",
+    });
     expect(link.department.id).toBe("dept-it");
     expect(link.membershipStatus).toBe("active");
     const itUsers = await service.listDepartmentUsers("dept-it");
@@ -147,14 +171,20 @@ describe("ربط المستخدم بالأقسام — الربط عند الإ�
 
   it("ربط مستخدم غير موجود أو قسم غير موجود يُرفض 404", async () => {
     const { service } = makeService();
-    await expect(service.linkUser("user-x", "dept-it", ACTOR)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(service.linkUser("user-student", "dept-x", ACTOR)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(service.linkUser("user-x", "dept-it", ACTOR)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await expect(service.linkUser("user-student", "dept-x", ACTOR)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
   });
 
   it("ربط دور قسمي بقسم ثانٍ متناقض يُرفض", async () => {
     const { service } = makeService();
     await service.linkUser("user-head", "dept-it", ACTOR);
-    await expect(service.linkUser("user-head", "dept-is", ACTOR)).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(service.linkUser("user-head", "dept-is", ACTOR)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
   });
 
   it("ربط نفس القسم مرتين عملية واحدة (idempotent)", async () => {
@@ -170,7 +200,9 @@ describe("ربط المستخدم بالأقسام — النقل والمستو
   it("نقل طالب: يختفي من قوائم القسم الأول ويظهر في الثاني فورًا مع السجل", async () => {
     const { repo, service } = makeService();
     await service.linkUser("user-student", "dept-it", ACTOR);
-    const moved = await service.transferUser("user-student", "dept-is", ACTOR, { reason: "تغيير التخصص" });
+    const moved = await service.transferUser("user-student", "dept-is", ACTOR, {
+      reason: "تغيير التخصص",
+    });
     expect(moved.department.id).toBe("dept-is");
     expect(await service.listDepartmentUsers("dept-it")).toMatchObject({ total: 0 });
     expect(await service.listDepartmentUsers("dept-is")).toMatchObject({ total: 1 });
@@ -249,7 +281,9 @@ describe("ربط المستخدم بالأقسام — العزل وسلامة �
     await service.linkUser("user-student", "dept-it", ACTOR);
     repo.links.get("user-student")![0].departmentId = "dept-old";
     const report = await service.validateLinkIntegrity();
-    expect(report.inactiveDepartmentLinks).toEqual([{ userId: "user-student", departmentId: "dept-old" }]);
+    expect(report.inactiveDepartmentLinks).toEqual([
+      { userId: "user-student", departmentId: "dept-old" },
+    ]);
   });
 
   it("سلامة الربط: رابطا قسمين نشطين لدور قسمي يُكشفان كتعارض", async () => {

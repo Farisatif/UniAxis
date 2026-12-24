@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  defaultIdentityDeps,
-  extractCredential,
-  withAuth,
-} from "@/lib/auth/identity";
+import { defaultIdentityDeps, extractCredential, withAuth } from "@/lib/auth/identity";
 import { revokeCurrentSession } from "@/lib/auth/sessionStore";
 import { logLogoutEvent } from "@/lib/audit/activityLogger";
 
@@ -31,10 +27,7 @@ export const POST = withAuth(
     const token = extractCredential(request);
     if (!token) {
       // لا يصل الطلب هنا بلا وسيلة (الطبقة رفضته)، وهذا حارس إضافي.
-      return NextResponse.json(
-        { success: false, message: "غير مصرح بالوصول" },
-        { status: 401 },
-      );
+      return NextResponse.json({ success: false, message: "غير مصرح بالوصول" }, { status: 401 });
     }
 
     let bodySessionId: string | undefined;
@@ -53,18 +46,12 @@ export const POST = withAuth(
         }
       }
     } catch {
-      return NextResponse.json(
-        { success: false, message: "غير مصرح بالوصول" },
-        { status: 401 },
-      );
+      return NextResponse.json({ success: false, message: "غير مصرح بالوصول" }, { status: 401 });
     }
 
     const targetSessionId = bodySessionId ?? identity.sessionId;
     if (targetSessionId !== identity.sessionId) {
-      return NextResponse.json(
-        { success: false, message: "غير مصرح بالوصول" },
-        { status: 401 },
-      );
+      return NextResponse.json({ success: false, message: "غير مصرح بالوصول" }, { status: 401 });
     }
 
     const revocation = revokeCurrentSession({
@@ -74,10 +61,7 @@ export const POST = withAuth(
     });
 
     if (!revocation.ok) {
-      return NextResponse.json(
-        { success: false, message: "غير مصرح بالوصول" },
-        { status: 401 },
-      );
+      return NextResponse.json({ success: false, message: "غير مصرح بالوصول" }, { status: 401 });
     }
 
     if (!revocation.alreadyRevoked) {

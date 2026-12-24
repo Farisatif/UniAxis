@@ -33,7 +33,9 @@ export const POLL_STATUSES = Object.freeze([
 
 let seq = 0;
 const nextId = (prefix) => `${prefix}-${++seq}`;
-const fail = (message) => { throw new Error(message); };
+const fail = (message) => {
+  throw new Error(message);
+};
 function parseDate(value, label) {
   const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) fail(`${label} غير صالح`);
@@ -62,17 +64,24 @@ export function createVotingService({ now = () => new Date() } = {}) {
   }
   function publicPoll(poll) {
     return {
-      id: poll.id, title: poll.title, description: poll.description,
-      type: poll.type, choiceType: poll.choiceType,
-      eligibilityScope: poll.eligibilityScope, departmentId: poll.departmentId,
+      id: poll.id,
+      title: poll.title,
+      description: poll.description,
+      type: poll.type,
+      choiceType: poll.choiceType,
+      eligibilityScope: poll.eligibilityScope,
+      departmentId: poll.departmentId,
       status: poll.status,
-      startsAt: poll.startsAt.toISOString(), endsAt: poll.endsAt.toISOString(),
-      createdBy: poll.createdBy, createdAt: poll.createdAt.toISOString(),
+      startsAt: poll.startsAt.toISOString(),
+      endsAt: poll.endsAt.toISOString(),
+      createdBy: poll.createdBy,
+      createdAt: poll.createdAt.toISOString(),
       openedAt: poll.openedAt?.toISOString() ?? null,
       closedAt: poll.closedAt?.toISOString() ?? null,
       cancelledAt: poll.cancelledAt?.toISOString() ?? null,
       cancelReason: poll.cancelReason,
-      options: [...options.values()].filter((o) => o.pollId === poll.id)
+      options: [...options.values()]
+        .filter((o) => o.pollId === poll.id)
         .map(({ id, label, personId }) => ({ id, label, personId })),
       eligibleCount: eligible.get(poll.id).size,
       participantsCount: participation.get(poll.id).size,
@@ -83,9 +92,19 @@ export function createVotingService({ now = () => new Date() } = {}) {
   }
 
   // 3.1 إنشاء التصويت وتعريفه
-  function createPoll({ title, description = "", type, choiceType = "single",
-    eligibilityScope = "all_students", departmentId = null,
-    options: optionInputs, eligibleVoterIds, startsAt, endsAt, createdBy } = {}) {
+  function createPoll({
+    title,
+    description = "",
+    type,
+    choiceType = "single",
+    eligibilityScope = "all_students",
+    departmentId = null,
+    options: optionInputs,
+    eligibleVoterIds,
+    startsAt,
+    endsAt,
+    createdBy,
+  } = {}) {
     if (!title?.trim()) fail("عنوان التصويت مطلوب");
     if (!POLL_TYPES.includes(type)) fail("نوع التصويت غير معتمد");
     if (!CHOICE_TYPES.includes(choiceType)) fail("نوع الاختيار يجب أن يكون واحدًا أو متعددًا");
@@ -96,8 +115,12 @@ export function createVotingService({ now = () => new Date() } = {}) {
     const opts = (optionInputs ?? []).map((o) =>
       typeof o === "string"
         ? { label: o.trim(), personId: null, personEligible: true }
-        : { label: o?.label?.trim(), personId: o?.personId ?? null,
-            personEligible: o?.personEligible !== false });
+        : {
+            label: o?.label?.trim(),
+            personId: o?.personId ?? null,
+            personEligible: o?.personEligible !== false,
+          },
+    );
     if (opts.length < 2 || opts.some((o) => !o.label))
       fail("يلزم خياران أو مرشحان على الأقل بأسماء غير فارغة");
     if (new Set(opts.map((o) => o.label)).size !== opts.length)
@@ -105,7 +128,9 @@ export function createVotingService({ now = () => new Date() } = {}) {
     // التحقق من أهلية المرشحين إن كانوا أشخاصًا
     const ineligible = opts.find((o) => o.personId && !o.personEligible);
     if (ineligible) fail(`المرشح «${ineligible.label}» غير مؤهل للترشح`);
-    const voters = [...new Set((eligibleVoterIds ?? []).map((v) => String(v).trim()).filter(Boolean))];
+    const voters = [
+      ...new Set((eligibleVoterIds ?? []).map((v) => String(v).trim()).filter(Boolean)),
+    ];
     if (voters.length === 0) fail("يلزم تحديد المؤهلين للتصويت");
     const start = parseDate(startsAt, "موعد بدء التصويت");
     const end = parseDate(endsAt, "موعد انتهاء التصويت");
@@ -113,18 +138,34 @@ export function createVotingService({ now = () => new Date() } = {}) {
 
     const at = now();
     const poll = {
-      id: nextId("poll"), title: title.trim(),
-      description: description?.trim() ?? "", type, choiceType,
+      id: nextId("poll"),
+      title: title.trim(),
+      description: description?.trim() ?? "",
+      type,
+      choiceType,
       eligibilityScope,
       departmentId: eligibilityScope === "department_students" ? String(departmentId).trim() : null,
-      status: "draft", startsAt: start, endsAt: end,
-      createdBy: createdBy.trim(), createdAt: at,
-      openedAt: null, closedAt: null, cancelledAt: null, cancelReason: null,
-      approvedBy: null, approvedAt: null, approvalNote: null,
+      status: "draft",
+      startsAt: start,
+      endsAt: end,
+      createdBy: createdBy.trim(),
+      createdAt: at,
+      openedAt: null,
+      closedAt: null,
+      cancelledAt: null,
+      cancelReason: null,
+      approvedBy: null,
+      approvedAt: null,
+      approvalNote: null,
     };
     polls.set(poll.id, poll);
     for (const o of opts) {
-      const option = { id: nextId("option"), pollId: poll.id, label: o.label, personId: o.personId };
+      const option = {
+        id: nextId("option"),
+        pollId: poll.id,
+        label: o.label,
+        personId: o.personId,
+      };
       options.set(option.id, option);
     }
     eligible.set(poll.id, new Set(voters));
@@ -198,26 +239,22 @@ export function createVotingService({ now = () => new Date() } = {}) {
   function castVote(pollId, { voterId, optionId, optionIds, at = now() } = {}) {
     const poll = getPollOrFail(pollId);
     const when = parseDate(at, "وقت التصويت");
-    if (["cancelled", "results_announced"].includes(poll.status))
-      fail("التصويت ليس مفتوحًا");
+    if (["cancelled", "results_announced"].includes(poll.status)) fail("التصويت ليس مفتوحًا");
     if (when < poll.startsAt) fail("لم يبدأ التصويت بعد"); // FR-089/BR-007
     if (when > poll.endsAt) fail("انتهت مهلة التصويت"); // FR-089/BR-007
     syncLifecycle(pollId, { at: when }); // فتح تلقائي عند البداية (3.2)
     if (poll.status !== "open") fail("التصويت ليس مفتوحًا");
     const voter = String(voterId ?? "").trim();
     if (!voter) fail("هوية الناخب مطلوبة");
-    if (!eligible.get(poll.id).has(voter))
-      fail("غير مؤهل للتصويت في هذا التصويت"); // FR-086 — حتى مع رابط مباشر
-    if (participation.get(poll.id).has(voter))
-      fail("لقد صوّتَّ مسبقًا؛ صوت واحد كحد أقصى"); // FR-088/BR-006
+    if (!eligible.get(poll.id).has(voter)) fail("غير مؤهل للتصويت في هذا التصويت"); // FR-086 — حتى مع رابط مباشر
+    if (participation.get(poll.id).has(voter)) fail("لقد صوّتَّ مسبقًا؛ صوت واحد كحد أقصى"); // FR-088/BR-006
     const chosen = [...new Set(optionIds ?? (optionId ? [optionId] : []))];
     if (chosen.length === 0) fail("يلزم اختيار خيار واحد على الأقل");
     if (poll.choiceType === "single" && chosen.length !== 1)
       fail("هذا تصويت اختيار واحد؛ اختر خيارًا واحدًا فقط");
     for (const id of chosen) {
       const option = options.get(id);
-      if (!option || option.pollId !== poll.id)
-        fail("الخيار المحدد غير موجود في هذا التصويت");
+      if (!option || option.pollId !== poll.id) fail("الخيار المحدد غير موجود في هذا التصويت");
     }
     participation.get(poll.id).set(voter, when); // واقعة الإدلاء فقط
     for (const id of chosen) ballots.push({ pollId: poll.id, optionId: id });
@@ -236,26 +273,38 @@ export function createVotingService({ now = () => new Date() } = {}) {
   function computeResults(poll) {
     const pollBallots = ballots.filter((b) => b.pollId === poll.id);
     const total = pollBallots.length;
-    const tally = [...options.values()].filter((o) => o.pollId === poll.id)
+    const tally = [...options.values()]
+      .filter((o) => o.pollId === poll.id)
       .map((o) => {
         const votes = pollBallots.filter((b) => b.optionId === o.id).length;
-        return { optionId: o.id, label: o.label, votes,
-          percentage: total === 0 ? 0 : Math.round((votes / total) * 10000) / 100 };
-      }).sort((a, b) => b.votes - a.votes);
+        return {
+          optionId: o.id,
+          label: o.label,
+          votes,
+          percentage: total === 0 ? 0 : Math.round((votes / total) * 10000) / 100,
+        };
+      })
+      .sort((a, b) => b.votes - a.votes);
     const top = tally[0]?.votes ?? 0;
     const leaders = tally.filter((t) => t.votes === top && top > 0);
     const eligibleCount = eligible.get(poll.id).size;
     const participantsCount = participation.get(poll.id).size;
     return {
-      pollId: poll.id, title: poll.title, status: poll.status,
-      choiceType: poll.choiceType, eligibleCount, participantsCount,
+      pollId: poll.id,
+      title: poll.title,
+      status: poll.status,
+      choiceType: poll.choiceType,
+      eligibleCount,
+      participantsCount,
       totalBallots: total,
-      turnoutPercentage: eligibleCount === 0 ? 0
-        : Math.round((participantsCount / eligibleCount) * 10000) / 100,
-      tally, tied: leaders.length > 1,
+      turnoutPercentage:
+        eligibleCount === 0 ? 0 : Math.round((participantsCount / eligibleCount) * 10000) / 100,
+      tally,
+      tied: leaders.length > 1,
       tiedOptionIds: leaders.length > 1 ? leaders.map((t) => t.optionId) : [],
       leadingOptionId: leaders.length === 1 ? leaders[0].optionId : null,
-      final: poll.approvedAt !== null, approvedBy: poll.approvedBy,
+      final: poll.approvedAt !== null,
+      approvedBy: poll.approvedBy,
       approvedAt: poll.approvedAt?.toISOString() ?? null,
     };
   }
@@ -287,17 +336,27 @@ export function createVotingService({ now = () => new Date() } = {}) {
   }
 
   return {
-    createPoll, updatePollDefinition, openPoll, closePoll, syncLifecycle,
-    cancelPoll, castVote, hasVoted, isEligible,
+    createPoll,
+    updatePollDefinition,
+    openPoll,
+    closePoll,
+    syncLifecycle,
+    cancelPoll,
+    castVote,
+    hasVoted,
+    isEligible,
     getPoll: (pollId) => publicPoll(getPollOrFail(pollId)),
     listPolls: () => [...polls.values()].map(publicPoll),
-    getResults, approveResult, getFinalResult,
+    getResults,
+    approveResult,
+    getFinalResult,
     getAuditLog: (pollId) => {
       getPollOrFail(pollId);
       return auditLog.filter((e) => e.pollId === pollId).map((e) => ({ ...e }));
     },
     getNotifications: (voterId) =>
-      notifications.filter((n) => n.voterId === String(voterId ?? "").trim())
+      notifications
+        .filter((n) => n.voterId === String(voterId ?? "").trim())
         .map((n) => ({ ...n })),
   };
 }

@@ -25,7 +25,9 @@ function fail(message) {
 
 function validateInput(store, input, selfId = null) {
   const name = String(input?.name ?? "").trim();
-  const code = String(input?.code ?? "").trim().toUpperCase();
+  const code = String(input?.code ?? "")
+    .trim()
+    .toUpperCase();
   if (!name) fail("اسم القسم مطلوب.");
   if (!code) fail("رمز القسم مطلوب.");
   for (const d of store.departments.values()) {
@@ -117,11 +119,13 @@ export function setDepartmentStatus(store, id, status, { confirmed = false } = {
 
 // قوائم الاختيار النشطة: الأقسام النشطة فقط.
 export function activeDepartmentOptions(store) {
-  return listDepartments(store).filter((d) => d.status === DEPARTMENT_STATUS.ACTIVE)
+  return listDepartments(store)
+    .filter((d) => d.status === DEPARTMENT_STATUS.ACTIVE)
     .map((d) => ({ id: d.id, label: `${d.name} (${d.code})` }));
 }
 
 export function eligibleOptions(store, role) {
-  return [...store.eligible.values()].filter((p) => p.roles.includes(role))
+  return [...store.eligible.values()]
+    .filter((p) => p.roles.includes(role))
     .map((p) => ({ id: p.id, label: p.name }));
 }

@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  description: "مشروع الخادم لنظام UniAxis — التأسيس الأول",
-  title: "UniAxis Backend",
+  description: "نظام UniAxis لإدارة الجامعة — بوابة الواجهات والخدمات",
+  title: "UniAxis — نظام إدارة الجامعة",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

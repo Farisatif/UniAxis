@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getStudentDashboard } from "@/app/api/student/dashboard/route";
 import { GET as getNotFoundRoute } from "@/app/api/[...not-found]/route";
-import { signAuthToken } from "@/lib/auth/sessionStore";
+import { createSession } from "@/lib/auth/sessionStore";
 import { clearQueueAlerts, enqueueDeferredOperation } from "@/lib/offline/deferredQueue";
 import { installMockIndexedDb, resetMockIndexedDb } from "@/lib/offline/__tests__/mockIndexedDb";
 import {
@@ -78,6 +78,18 @@ function buildIsolationDb(): Record<string, Row[]> {
   }).format(new Date());
 
   return {
+    users: [
+      {
+        id: STUDENT_IT_USER,
+        full_name: "طالب اختبار تقنية المعلومات",
+        email: TEST_ROLE_ACCOUNTS.student.email,
+        status: "active",
+      },
+    ],
+    user_roles: [{ user_id: STUDENT_IT_USER, role_id: "role-student" }],
+    roles: [{ id: "role-student", name: "student" }],
+    user_departments: [{ user_id: STUDENT_IT_USER, department_id: "dept-it" }],
+    academic_departments: [{ id: "dept-it", name: "تقنية المعلومات" }],
     students: [
       {
         id: "stu-it-1",
@@ -183,7 +195,7 @@ describe("اختبار الصلاحيات والعزل ونطاق البيانا
   });
 
   it("3.2) يفحص العمليات المسموحة: الطالب يعرض بياناته، والدكتور يرصد الحضور في طابور العمليات", async () => {
-    const { token } = signAuthToken({
+    const { token } = createSession({
       userId: STUDENT_IT_USER,
       sessionId: "sess-stu-it-1",
     });
@@ -257,7 +269,7 @@ describe("اختبار الصلاحيات والعزل ونطاق البيانا
   });
 
   it("3.4) يفحص العزل ونطاق البيانات: عزل الأقسام وخصوصية الطالب الكاملة", async () => {
-    const { token: itStudentToken } = signAuthToken({
+    const { token: itStudentToken } = createSession({
       userId: STUDENT_IT_USER,
       sessionId: "sess-it-isolation",
     });

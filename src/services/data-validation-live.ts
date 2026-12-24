@@ -50,19 +50,13 @@ export async function fetchValidationReferenceBundleFromDb(): Promise<LiveValida
   ]);
 
   if (departmentsRes.error) {
-    throw internalError(
-      `فشل جلب الأقسام من قاعدة البيانات: ${departmentsRes.error.message}`,
-    );
+    throw internalError(`فشل جلب الأقسام من قاعدة البيانات: ${departmentsRes.error.message}`);
   }
   if (programsRes.error) {
-    throw internalError(
-      `فشل جلب البرامج/التخصصات من قاعدة البيانات: ${programsRes.error.message}`,
-    );
+    throw internalError(`فشل جلب البرامج/التخصصات من قاعدة البيانات: ${programsRes.error.message}`);
   }
   if (levelsRes.error) {
-    throw internalError(
-      `فشل جلب المستويات الدراسية من قاعدة البيانات: ${levelsRes.error.message}`,
-    );
+    throw internalError(`فشل جلب المستويات الدراسية من قاعدة البيانات: ${levelsRes.error.message}`);
   }
 
   const departments: Record<string, string> = {};
@@ -101,9 +95,7 @@ export async function fetchValidationReferenceBundleFromDb(): Promise<LiveValida
 
   // في حال كان جدول الطلاب فارغاً أو لا يحتوي على مستويات بعد، نستخدم المستويات القياسية 1..8
   const levels =
-    levelsSet.size > 0
-      ? Array.from(levelsSet).sort((a, b) => a - b)
-      : [1, 2, 3, 4, 5, 6, 7, 8];
+    levelsSet.size > 0 ? Array.from(levelsSet).sort((a, b) => a - b) : [1, 2, 3, 4, 5, 6, 7, 8];
   for (const lvl of levels) {
     levelIdByNumber[lvl] = String(lvl);
   }

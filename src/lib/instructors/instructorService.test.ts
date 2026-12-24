@@ -50,11 +50,20 @@ function makeRepo(): InstructorRepository & {
   ]);
   const courses = new Map([
     ["course-1", { id: "course-1", code: "CS101", title: "برمجة 1", departmentId: "dept-it" }],
-    ["course-2", { id: "course-2", code: "IS101", title: "نظم معلومات إدارية", departmentId: "dept-is" }],
+    [
+      "course-2",
+      { id: "course-2", code: "IS101", title: "نظم معلومات إدارية", departmentId: "dept-is" },
+    ],
   ]);
   const terms = new Map([
-    ["term-1", { id: "term-1", name: "الفصل الأول 2026", startDate: "2026-09-01", endDate: "2027-01-31" }],
-    ["term-0", { id: "term-0", name: "الفصل الثاني 2025", startDate: "2026-02-01", endDate: "2026-06-30" }],
+    [
+      "term-1",
+      { id: "term-1", name: "الفصل الأول 2026", startDate: "2026-09-01", endDate: "2027-01-31" },
+    ],
+    [
+      "term-0",
+      { id: "term-0", name: "الفصل الثاني 2025", startDate: "2026-02-01", endDate: "2026-06-30" },
+    ],
   ]);
 
   return {
@@ -67,7 +76,12 @@ function makeRepo(): InstructorRepository & {
       return users.get(id) ?? null;
     },
     async createUser(input) {
-      const user: UserRow = { id: nextId("user"), fullName: input.fullName, email: input.email, status: "pending" };
+      const user: UserRow = {
+        id: nextId("user"),
+        fullName: input.fullName,
+        email: input.email,
+        status: "pending",
+      };
       users.set(user.id, user);
       return user;
     },
@@ -194,7 +208,9 @@ describe("خدمة الدكاترة — إنشاء الملف ومنع التك�
     expect(profile.academicDegree).toBe("دكتوراه");
     expect(profile.status).toBe("active");
     expect(profile.department?.id).toBe("dept-it");
-    expect(repo.audits.some((a) => a.action === "instructor.created" && a.actorId === ACTOR)).toBe(true);
+    expect(repo.audits.some((a) => a.action === "instructor.created" && a.actorId === ACTOR)).toBe(
+      true,
+    );
   });
 
   it("رقم وظيفي مكرر يُرفض", async () => {
@@ -241,7 +257,14 @@ describe("خدمة الدكاترة — البحث والقسم والحالة",
     const { service } = makeService();
     const salem = await service.createInstructor(BASE_INPUT, ACTOR);
     await service.createInstructor(
-      { ...BASE_INPUT, fullName: "د. منى الشريف", employeeNumber: "EMP-101", email: "mona@uniaxis.edu.ye", specialization: "الشبكات", departmentId: "dept-is" },
+      {
+        ...BASE_INPUT,
+        fullName: "د. منى الشريف",
+        employeeNumber: "EMP-101",
+        email: "mona@uniaxis.edu.ye",
+        specialization: "الشبكات",
+        departmentId: "dept-is",
+      },
       ACTOR,
     );
     await service.setInstructorStatus(salem.id, "leave", "إجازة سنوية", ACTOR);
@@ -256,24 +279,42 @@ describe("خدمة الدكاترة — البحث والقسم والحالة",
   it("تغيير الحالة بلا سبب يُرفض، وإنهاء الخدمة inactive بسبب مسجل", async () => {
     const { repo, service } = makeService();
     const profile = await service.createInstructor(BASE_INPUT, ACTOR);
-    await expect(service.setInstructorStatus(profile.id, "inactive", "  ", ACTOR)).rejects.toMatchObject({
+    await expect(
+      service.setInstructorStatus(profile.id, "inactive", "  ", ACTOR),
+    ).rejects.toMatchObject({
       code: "VALIDATION_FAILED",
     });
-    const ended = await service.setInstructorStatus(profile.id, "inactive", "انتهاء التعاقد", ACTOR);
+    const ended = await service.setInstructorStatus(
+      profile.id,
+      "inactive",
+      "انتهاء التعاقد",
+      ACTOR,
+    );
     expect(ended.status).toBe("inactive");
     const entry = repo.audits.find((a) => a.action === "instructor.status_changed");
-    expect(entry?.changes).toContainEqual({ fieldName: "reason", oldValue: null, newValue: "انتهاء التعاقد" });
+    expect(entry?.changes).toContainEqual({
+      fieldName: "reason",
+      oldValue: null,
+      newValue: "انتهاء التعاقد",
+    });
   });
 
   it("قوائم الإسناد تستبعد منتهي الخدمة والتقارير تعرضهم", async () => {
     const { service } = makeService();
     const staying = await service.createInstructor(BASE_INPUT, ACTOR);
     const leaving = await service.createInstructor(
-      { ...BASE_INPUT, fullName: "د. خالد عمر", employeeNumber: "EMP-102", email: "khaled@uniaxis.edu.ye" },
+      {
+        ...BASE_INPUT,
+        fullName: "د. خالد عمر",
+        employeeNumber: "EMP-102",
+        email: "khaled@uniaxis.edu.ye",
+      },
       ACTOR,
     );
     await service.setInstructorStatus(leaving.id, "inactive", "تقاعد", ACTOR);
-    const forAssignment = await service.listDepartmentInstructors("dept-it", { forAssignment: true });
+    const forAssignment = await service.listDepartmentInstructors("dept-it", {
+      forAssignment: true,
+    });
     expect(forAssignment.map((p) => p.id)).toEqual([staying.id]);
     expect(await service.listDepartmentInstructors("dept-it")).toHaveLength(2);
   });
@@ -356,7 +397,12 @@ describe("خدمة الدكاترة — إسناد المقررات", () => {
     const { service } = makeService();
     const profile = await service.createInstructor(BASE_INPUT, ACTOR);
     const assigned = await service.assignSection(profile.id, "sec-1", ACTOR);
-    const moved = await service.transferAssignment(assigned.assignmentId, "sec-2", "موازنة الشعب", ACTOR);
+    const moved = await service.transferAssignment(
+      assigned.assignmentId,
+      "sec-2",
+      "موازنة الشعب",
+      ACTOR,
+    );
     expect(moved.sectionId).toBe("sec-2");
     expect(moved.status).toBe("active");
     const courses = await service.listInstructorCourses(profile.id);

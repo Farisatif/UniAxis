@@ -105,8 +105,7 @@ export interface IdentityDeps {
 }
 
 export type VerifyIdentityResult =
-  | { ok: true; context: IdentityContext }
-  | { ok: false; error: AppError; reason: RejectionReason };
+  { ok: true; context: IdentityContext } | { ok: false; error: AppError; reason: RejectionReason };
 
 export interface VerifyIdentityOptions {
   /**
