@@ -56,7 +56,9 @@ export function createSupabaseImportRepository(): LiveImportRepository {
 
   return {
     async loadReferenceData() {
-      const { data: departments, error } = await db.from("academic_departments").select("id, code, name");
+      const { data: departments, error } = await db
+        .from("academic_departments")
+        .select("id, code, name");
       if (error) throw internalError(error.message);
 
       const departmentMap: Record<string, string> = {};
