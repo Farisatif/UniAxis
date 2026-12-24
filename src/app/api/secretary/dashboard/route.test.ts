@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "./route";
-import { signAuthToken } from "@/lib/auth/sessionStore";
+import { createSession } from "@/lib/auth/sessionStore";
 
 /**
  * اختبارات GET /api/secretary/dashboard: رمز حقيقي موقّع بسرّ اختبار،
@@ -20,6 +20,8 @@ interface MockQueryBuilder {
   select: (columns?: string) => MockQueryBuilder;
   eq: (column: string, value: unknown) => MockQueryBuilder;
   in: (column: string, values: unknown[]) => MockQueryBuilder;
+  maybeSingle: () => Promise<{ data: Row | null; error: null }>;
+  insert: () => Promise<{ error: null }>;
   then: (resolve: (value: { data: Row[]; error: null }) => void) => void;
 }
 
@@ -38,6 +40,12 @@ function makeMockClient(db: Record<string, Row[]>): SupabaseClient {
         in(column, values) {
           selected = selected.filter((row) => values.includes(row[column]));
           return builder;
+        },
+        async maybeSingle() {
+          return { data: selected[0] ?? null, error: null };
+        },
+        insert() {
+          return Promise.resolve({ error: null });
         },
         then(resolve) {
           resolve({ data: selected, error: null });
@@ -68,6 +76,11 @@ function buildRequest(token?: string): NextRequest {
 function seedDb(roleName: string): Record<string, Row[]> {
   const today = todayInAden();
   return {
+    users: [
+      { id: "user-1", full_name: "مشرف اختبار", email: "supervisor@uniaxis.test", status: "active" },
+    ],
+    user_departments: [],
+    academic_departments: [],
     user_roles: [{ user_id: "user-1", role_id: "role-1" }],
     roles: [{ id: "role-1", name: roleName }],
     absence_excuses: [{ id: "exc-1", status: "pending", created_at: `${today}T05:00:00Z` }],
@@ -110,13 +123,13 @@ describe("GET /api/secretary/dashboard", () => {
 
   it("يرفض دورًا لا يحق له (طالب) بـ403", async () => {
     mockedGetAdminClient.mockReturnValue(makeMockClient(seedDb("student")));
-    const { token } = signAuthToken({ userId: "user-1", sessionId: "sess-student" });
+    const { token } = createSession({ userId: "user-1", sessionId: "sess-student" });
     const response = await GET(buildRequest(token));
     expect(response.status).toBe(403);
   });
 
   it("المشرف يحصل على مؤشرات حقيقية من الصفوف", async () => {
-    const { token } = signAuthToken({ userId: "user-1", sessionId: "sess-supervisor" });
+    const { token } = createSession({ userId: "user-1", sessionId: "sess-supervisor" });
     const response = await GET(buildRequest(token));
     expect(response.status).toBe(200);
     const body = await response.json();

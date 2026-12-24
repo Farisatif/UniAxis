@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>الدكاترة — UniAxis</title>
+    <style>
+      :root {
+        --navy: #14264c;
+        --navy2: #1d3a73;
+        --gold: #c9a227;
+        --bg: #f4f6fb;
+        --card: #fff;
+        --text: #1b2432;
+        --muted: #667085;
+        --border: #d9e0ee;
+        --danger: #b42318;
+        --ok: #067647;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      header {
+        background: linear-gradient(135deg, var(--navy), var(--navy2));
+        color: #fff;
+        padding: 20px 24px;
+        border-bottom: 3px solid var(--gold);
+      }
+      header h1 {
+        margin: 0;
+        font-size: 22px;
+      }
+      header p {
+        margin: 4px 0 0;
+        color: #c7d3ec;
+        font-size: 13px;
+      }
+      main {
+        max-width: 1180px;
+        margin: 20px auto;
+        padding: 0 16px;
+      }
+      .toolbar {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-bottom: 14px;
+      }
+      .toolbar input,
+      .toolbar select {
+        padding: 9px 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--card);
+        font: inherit;
+      }
+      .toolbar input {
+        flex: 1;
+        min-width: 200px;
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        padding: 8px 14px;
+      }
+      .primary {
+        background: var(--navy);
+        color: #fff;
+        border-color: var(--navy);
+        font-weight: 600;
+      }
+      .danger {
+        color: var(--danger);
+        border-color: #f0c6c2;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 860px;
+      }
+      th,
+      td {
+        padding: 12px 14px;
+        text-align: right;
+        border-bottom: 1px solid var(--border);
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      th {
+        background: #eef2fa;
+        color: var(--navy);
+        font-weight: 700;
+      }
+      .badge {
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .badge.on {
+        background: #dcfae6;
+        color: var(--ok);
+      }
+      .badge.off {
+        background: #fee4e2;
+        color: var(--danger);
+      }
+      .actions {
+        display: flex;
+        gap: 6px;
+      }
+      .empty {
+        padding: 44px;
+        text-align: center;
+        color: var(--muted);
+      }
+      dialog {
+        border: none;
+        border-radius: 14px;
+        padding: 0;
+        width: min(560px, 94vw);
+        box-shadow: 0 18px 50px rgba(20, 38, 76, 0.28);
+      }
+      dialog::backdrop {
+        background: rgba(20, 38, 76, 0.45);
+      }
+      .dlg {
+        padding: 22px;
+      }
+      .dlg h2 {
+        margin: 0 0 16px;
+        color: var(--navy);
+        font-size: 18px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 5px;
+      }
+      .field input,
+      .field select {
+        width: 100%;
+        padding: 9px 11px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font: inherit;
+      }
+      .err {
+        color: var(--danger);
+        font-size: 12px;
+        min-height: 16px;
+        margin-top: 3px;
+      }
+      .dlg-actions {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-start;
+        margin-top: 16px;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 150px 1fr;
+        gap: 9px 14px;
+        margin: 0;
+        font-size: 14px;
+      }
+      dt {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      dd {
+        margin: 0;
+      }
+      @media (max-width: 640px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>الدكاترة (أعضاء هيئة التدريس)</h1>
+      <p>
+        إدارة سجلات الدكاترة — كيان مستقل عن مستخدمي النظام، يُربط لاحقًا بالمواد والمحاضرات والجداول.
+      </p>
+    </header>
+    <main>
+      <div class="toolbar">
+        <input
+          id="search"
+          type="search"
+          placeholder="بحث بالاسم أو الرقم الوظيفي أو التخصص أو البريد…"
+        />
+        <select id="filterSpec">
+          <option value="">كل التخصصات / الأقسام</option>
+        </select>
+        <select id="filterStatus">
+          <option value="">كل الحالات</option>
+          <option>نشط</option>
+          <option>غير نشط</option>
+        </select>
+        <button class="primary" id="addBtn">+ إضافة دكتور</button>
+      </div>
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>الاسم الكامل</th>
+              <th>الرقم الوظيفي</th>
+              <th>التخصص / القسم</th>
+              <th>الدرجة العلمية</th>
+              <th>البريد الإلكتروني</th>
+              <th>رقم الهاتف</th>
+              <th>الحالة</th>
+              <th>إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div class="empty" id="empty">لا يوجد دكاترة بعد — أضف أول دكتور من زر «إضافة دكتور».</div>
+      </div>
+    </main>
+
+    <dialog id="formDlg">
+      <form class="dlg" id="doctorForm" novalidate>
+        <h2 id="formTitle">إضافة دكتور</h2>
+        <div class="grid">
+          <div class="field">
+            <label>الاسم الكامل *</label><input name="fullName" />
+            <div class="err" data-err="fullName"></div>
+          </div>
+          <div class="field">
+            <label>الرقم الوظيفي / الجامعي *</label><input name="employeeNumber" />
+            <div class="err" data-err="employeeNumber"></div>
+          </div>
+          <div class="field">
+            <label>التخصص / القسم الأكاديمي *</label><input name="specialization" />
+            <div class="err" data-err="specialization"></div>
+          </div>
+          <div class="field">
+            <label>الدرجة العلمية</label
+            ><select name="academicDegree">
+              <option value="">— اختر —</option>
+            </select>
+            <div class="err" data-err="academicDegree"></div>
+          </div>
+          <div class="field">
+            <label>البريد الإلكتروني</label><input name="email" type="email" dir="ltr" />
+            <div class="err" data-err="email"></div>
+          </div>
+          <div class="field">
+            <label>رقم الهاتف</label><input name="phone" dir="ltr" />
+            <div class="err" data-err="phone"></div>
+          </div>
+          <div class="field">
+            <label>الحالة</label
+            ><select name="status">
+              <option>نشط</option>
+              <option>غير نشط</option>
+            </select>
+            <div class="err"></div>
+          </div>
+        </div>
+        <div class="dlg-actions">
+          <button type="submit" class="primary">حفظ</button>
+          <button type="button" id="cancelBtn">إلغاء</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="detailsDlg">
+      <div class="dlg">
+        <h2>تفاصيل الدكتور</h2>
+        <dl id="details"></dl>
+        <div class="dlg-actions"><button id="closeDetails">إغلاق</button></div>
+      </div>
+    </dialog>
+
+    <dialog id="deleteDlg">
+      <div class="dlg">
+        <h2>تأكيد الحذف</h2>
+        <p id="deleteText"></p>
+        <div class="dlg-actions">
+          <button class="danger" id="confirmDelete">حذف نهائي</button>
+          <button id="cancelDelete">إلغاء</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="doctors-core.js"></script>
+    <script>
+      (function () {
+        "use strict";
+        var store = DoctorsCore.createStore();
+        var editingId = null,
+          deletingId = null;
+        var $ = function (id) {
+          return document.getElementById(id);
+        };
+        var esc = function (s) {
+          return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+            return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+          });
+        };
+
+        var degreeSelect = document.querySelector("[name=academicDegree]");
+        DoctorsCore.ACADEMIC_DEGREES.forEach(function (d) {
+          var o = document.createElement("option");
+          o.textContent = d;
+          degreeSelect.appendChild(o);
+        });
+
+        function render() {
+          var spec = $("filterSpec").value;
+          var list = store.search($("search").value, {
+            specialization: spec,
+            status: $("filterStatus").value,
+          });
+          $("rows").innerHTML = list
+            .map(function (d) {
+              return (
+                "<tr><td>" +
+                esc(d.fullName) +
+                "</td><td>" +
+                esc(d.employeeNumber) +
+                "</td><td>" +
+                esc(d.specialization) +
+                "</td><td>" +
+                esc(d.academicDegree || "—") +
+                '</td><td dir="ltr">' +
+                esc(d.email || "—") +
+                '</td><td dir="ltr">' +
+                esc(d.phone || "—") +
+                "</td>" +
+                '<td><span class="badge ' +
+                (d.status === "نشط" ? "on" : "off") +
+                '">' +
+                esc(d.status) +
+                "</span></td>" +
+                '<td><div class="actions">' +
+                '<button data-act="view" data-id="' +
+                d.id +
+                '">عرض</button>' +
+                '<button data-act="edit" data-id="' +
+                d.id +
+                '">تعديل</button>' +
+                '<button class="danger" data-act="del" data-id="' +
+                d.id +
+                '">حذف</button>' +
+                "</div></td></tr>"
+              );
+            })
+            .join("");
+          $("empty").style.display = list.length ? "none" : "block";
+          // Refresh specialization filter, preserving the current choice.
+          var current = $("filterSpec").value;
+          $("filterSpec").innerHTML =
+            '<option value="">كل التخصصات / الأقسام</option>' +
+            store
+              .specializations()
+              .map(function (s) {
+                return "<option" + (s === current ? " selected" : "") + ">" + esc(s) + "</option>";
+              })
+              .join("");
+        }
+
+        function openForm(doctor) {
+          editingId = doctor ? doctor.id : null;
+          $("formTitle").textContent = doctor ? "تعديل بيانات دكتور" : "إضافة دكتور";
+          var form = $("doctorForm");
+          [
+            "fullName",
+            "employeeNumber",
+            "specialization",
+            "academicDegree",
+            "email",
+            "phone",
+            "status",
+          ].forEach(function (f) {
+            form.elements[f].value = doctor ? doctor[f] || "" : f === "status" ? "نشط" : "";
+          });
+          form.querySelectorAll(".err").forEach(function (e) {
+            e.textContent = "";
+          });
+          $("formDlg").showModal();
+        }
+
+        $("addBtn").addEventListener("click", function () {
+          openForm(null);
+        });
+        $("cancelBtn").addEventListener("click", function () {
+          $("formDlg").close();
+        });
+        $("search").addEventListener("input", render);
+        $("filterSpec").addEventListener("change", render);
+        $("filterStatus").addEventListener("change", render);
+
+        $("doctorForm").addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          var form = ev.target,
+            data = {};
+          [
+            "fullName",
+            "employeeNumber",
+            "specialization",
+            "academicDegree",
+            "email",
+            "phone",
+            "status",
+          ].forEach(function (f) {
+            data[f] = form.elements[f].value;
+          });
+          var result = editingId == null ? store.add(data) : store.update(editingId, data);
+          form.querySelectorAll(".err").forEach(function (e) {
+            e.textContent =
+              result.errors && result.errors[e.dataset.err] ? result.errors[e.dataset.err] : "";
+          });
+          if (result.ok) {
+            $("formDlg").close();
+            render();
+          } // added/edited row appears immediately
+        });
+
+        $("rows").addEventListener("click", function (ev) {
+          var btn = ev.target.closest("button[data-act]");
+          if (!btn) return;
+          var doctor = store.get(Number(btn.dataset.id));
+          if (!doctor) return;
+          if (btn.dataset.act === "edit") openForm(doctor);
+          if (btn.dataset.act === "view") {
+            var labels = {
+              fullName: "الاسم الكامل",
+              employeeNumber: "الرقم الوظيفي / الجامعي",
+              specialization: "التخصص / القسم",
+              academicDegree: "الدرجة العلمية",
+              email: "البريد الإلكتروني",
+              phone: "رقم الهاتف",
+              status: "الحالة",
+            };
+            $("details").innerHTML = Object.keys(labels)
+              .map(function (f) {
+                return "<dt>" + labels[f] + "</dt><dd>" + esc(doctor[f] || "—") + "</dd>";
+              })
+              .join("");
+            $("detailsDlg").showModal();
+          }
+          if (btn.dataset.act === "del") {
+            deletingId = doctor.id;
+            $("deleteText").textContent =
+              "سيتم حذف سجل «" +
+              doctor.fullName +
+              "» (" +
+              doctor.employeeNumber +
+              ") نهائيًا. هل أنت متأكد؟";
+            $("deleteDlg").showModal();
+          }
+        });
+        $("closeDetails").addEventListener("click", function () {
+          $("detailsDlg").close();
+        });
+        $("cancelDelete").addEventListener("click", function () {
+          $("deleteDlg").close();
+        });
+        $("confirmDelete").addEventListener("click", function () {
+          if (deletingId != null) store.remove(deletingId);
+          deletingId = null;
+          $("deleteDlg").close();
+          render();
+        });
+
+        render();
+      })();
+    </script>
+  </body>
+</html>

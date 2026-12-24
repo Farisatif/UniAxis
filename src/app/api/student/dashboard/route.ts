@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isTokenRevoked, verifyAuthToken } from "@/lib/auth/sessionStore";
+import { withAuth } from "@/lib/auth/identity";
 import { getAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -23,19 +23,6 @@ interface LectureToday {
   timeLabel: string | null;
   roomLabel: string | null;
   statusLabel: string | null;
-}
-
-function extractBearerToken(request: NextRequest): string | null {
-  const authHeader = request.headers.get("authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return null;
-  }
-  const token = authHeader.slice(7).trim();
-  return token.length > 0 ? token : null;
-}
-
-function unauthorizedResponse(): NextResponse {
-  return NextResponse.json({ success: false, message: "غير مصرح بالوصول" }, { status: 401 });
 }
 
 function pickString(row: Row, keys: string[]): string | null {
@@ -82,16 +69,10 @@ function lectureTimeLabel(row: Row): string | null {
   return startTime ?? endTime;
 }
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
-  const token = extractBearerToken(request);
-  if (!token) {
-    return unauthorizedResponse();
-  }
-  const verified = verifyAuthToken(token);
-  if (!verified.valid || !verified.payload || isTokenRevoked(token)) {
-    return unauthorizedResponse();
-  }
-  const userId = verified.payload.sub;
+// التحقق من الهوية مركزيًا عبر طبقة الهوية (withAuth): الرفض قبل الوصول
+// إلى الخدمة، وسياق المستخدم يصل جاهزًا هنا.
+export const GET = withAuth(async (_request, identity) => {
+  const userId = identity.userId;
 
   const sections: Record<string, SectionState> = {
     profile: "unavailable",
@@ -290,4 +271,4 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     },
     { status: 200 },
   );
-}
+});

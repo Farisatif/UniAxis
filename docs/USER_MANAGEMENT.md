@@ -27,3 +27,5 @@
 
 - عند تعطيل الحساب أو إعادة تعيين كلمة المرور تُستدعى `revokeAllUserSessions(userId)` لإبطال جميع جلساته النشطة فوراً.
 - تُسجَّل العمليات الجوهرية في جدول `audit_logs` باسم `actor_id`: `USER_CREATED`, `USER_UPDATED`, `USER_PASSWORD_RESET`, `USER_DISABLED`, `USER_ACTIVATED`.
+
+- **ملاحظة المخطط (username):** لا يوجد عمود \username\ في مخطط جدول \users\ الحالي، لذلك تم الاكتفاء بالبريد الجامعي الفريد (\email\) كمُعرّف للحساب.

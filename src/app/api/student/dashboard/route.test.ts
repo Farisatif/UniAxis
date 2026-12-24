@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "./route";
-import { signAuthToken } from "@/lib/auth/sessionStore";
+import { createSession } from "@/lib/auth/sessionStore";
 
 /**
  * اختبارات GET /api/student/dashboard: رمز حقيقي موقّع بسرّ اختبار،
@@ -21,6 +21,7 @@ interface MockQueryBuilder {
   eq: (column: string, value: unknown) => MockQueryBuilder;
   in: (column: string, values: unknown[]) => MockQueryBuilder;
   maybeSingle: () => Promise<{ data: Row | null; error: null }>;
+  insert: () => Promise<{ error: null }>;
   then: (resolve: (value: { data: Row[]; error: null }) => void) => void;
 }
 
@@ -42,6 +43,9 @@ function makeMockClient(db: Record<string, Row[]>): SupabaseClient {
         },
         async maybeSingle() {
           return { data: selected[0] ?? null, error: null };
+        },
+        insert() {
+          return Promise.resolve({ error: null });
         },
         then(resolve) {
           resolve({ data: selected, error: null });
@@ -75,6 +79,17 @@ const STUDENT_ID = "student-1";
 function seedDb(): Record<string, Row[]> {
   const today = todayInAden();
   return {
+    users: [
+      { id: USER_ID, full_name: "طالب اختبار", email: "student@uniaxis.test", status: "active" },
+      { id: "user-x", full_name: "مستخدم بلا ملف طالب", email: "x@uniaxis.test", status: "active" },
+    ],
+    user_roles: [
+      { user_id: USER_ID, role_id: "role-student" },
+      { user_id: "user-x", role_id: "role-student" },
+    ],
+    roles: [{ id: "role-student", name: "student" }],
+    user_departments: [],
+    academic_departments: [],
     students: [{ id: STUDENT_ID, user_id: USER_ID, student_number: "2026001", level: "الثالث" }],
     student_enrollments: [
       { id: "enr-1", student_id: STUDENT_ID, section_id: "sec-1" },
@@ -147,7 +162,7 @@ describe("GET /api/student/dashboard", () => {
   });
 
   it("يعيد بيانات الطالب الحقيقية: محاضرات اليوم والحضور والطلبات", async () => {
-    const { token } = signAuthToken({ userId: USER_ID, sessionId: "sess-1" });
+    const { token } = createSession({ userId: USER_ID, sessionId: "sess-1" });
     const response = await GET(buildRequest(token));
     expect(response.status).toBe(200);
     const body = await response.json();
@@ -162,7 +177,7 @@ describe("GET /api/student/dashboard", () => {
   });
 
   it("مستخدم بلا ملف طالب: أقسام فارغة بصدق، لا أرقام مختلقة", async () => {
-    const { token } = signAuthToken({ userId: "user-x", sessionId: "sess-2" });
+    const { token } = createSession({ userId: "user-x", sessionId: "sess-2" });
     const response = await GET(buildRequest(token));
     expect(response.status).toBe(200);
     const body = await response.json();

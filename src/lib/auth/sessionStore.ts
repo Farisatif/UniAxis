@@ -7,6 +7,8 @@ export interface SessionRecord {
   tokenHash: string | null;
   createdAt: number;
   expiresAt: number;
+  /** وقت آخر نشاط: تحدّثه طبقة الهوية عند كل طلب ناجح (قرار المدير 20 ديسمبر 2026). */
+  lastActivityAt: number;
   active: boolean;
   revokedAt?: number;
 }
@@ -192,6 +194,7 @@ export function createSession({
     tokenHash: hashToken(issued.token),
     createdAt: now,
     expiresAt: issued.expiresAt,
+    lastActivityAt: now,
     active: true,
   };
 
@@ -227,6 +230,26 @@ export function isSessionValid(sessionId: string, token: string): boolean {
     return false;
   }
 
+  return true;
+}
+
+/** قراءة سجل الجلسة (نسخة) أو null — لطبقة التحقق من الهوية. */
+export function getSessionRecord(sessionId: string): SessionRecord | null {
+  const session = activeSessions.get(sessionId);
+  return session ? { ...session } : null;
+}
+
+/**
+ * تحديث وقت آخر نشاط للجلسة عند طلب ناجح — دور طبقة الهوية في هذه
+ * المهمة (قرار المدير 20 ديسمبر 2026): التجديد نفسه ضمن مهام الجلسات.
+ * يعيد false إن لم توجد الجلسة أو لم تكن نشطة.
+ */
+export function touchSession(sessionId: string): boolean {
+  const session = activeSessions.get(sessionId);
+  if (!session || !session.active) {
+    return false;
+  }
+  session.lastActivityAt = Date.now();
   return true;
 }
 

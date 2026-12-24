@@ -11,7 +11,10 @@ async function listHandler(request: NextRequest): Promise<Response> {
     statusParam === "active" || statusParam === "disabled" ? statusParam : undefined;
   const sortByParam = sp.get("sortBy");
   const sortBy =
-    sortByParam === "email" || sortByParam === "status" || sortByParam === "full_name"
+    sortByParam === "email" ||
+    sortByParam === "status" ||
+    sortByParam === "full_name" ||
+    sortByParam === "role"
       ? sortByParam
       : "full_name";
   const sortOrder = sp.get("sortOrder") === "desc" ? "desc" : "asc";
@@ -20,6 +23,7 @@ async function listHandler(request: NextRequest): Promise<Response> {
     search: sp.get("search") ?? undefined,
     status,
     roleName: sp.get("role") ?? undefined,
+    department: sp.get("department") ?? undefined,
     page: sp.get("page") ? Number(sp.get("page")) : undefined,
     limit: sp.get("limit") ? Number(sp.get("limit")) : undefined,
     sortBy,
