@@ -1,7 +1,8 @@
 /**
  * الطبقة الحية للتحقق من البيانات (UniAxis):
  * تربط محرك التحقق الموحد (data-validation.service.ts) بقاعدة بيانات الفريق (Supabase)
- * لجلب المراجع الحقيقية (الأقسام، التخصصات، المستويات) قبل أي عملية معاينة أو حفظ.
+ * لجلب المراجع الحقيقية (academic_departments, academic_programs, academic_level)
+ * قبل أي عملية معاينة أو حفظ.
  *
  * في وضع COMMIT: تتحقق أولاً، ثم تحفظ السجلات السليمة فقط في قاعدة البيانات
  * وترفض جميع السجلات الخاطئة بحيث لا يصل أي سجل خاطئ إلى القاعدة.
@@ -25,9 +26,7 @@ interface DbLookupRow {
   id?: string | number;
   code?: string | null;
   name?: string | null;
-  name_ar?: string | null;
-  level_number?: number | null;
-  number?: number | null;
+  academic_level?: number | null;
 }
 
 export interface LiveValidationReferenceBundle {
@@ -38,26 +37,32 @@ export interface LiveValidationReferenceBundle {
 }
 
 /**
- * جلب المراجع الحية (الأقسام، التخصصات، المستويات) من قاعدة بيانات الفريق.
+ * جلب المراجع الحية (الأقسام، البرامج/التخصصات، المستويات) من قاعدة بيانات الفريق.
  * لا يبتلع أي خطأ من Supabase؛ في حال فشل أي استعلام يرمي خطأً واضحاً.
  */
 export async function fetchValidationReferenceBundleFromDb(): Promise<LiveValidationReferenceBundle> {
   const admin = getAdminClient();
 
-  const [departmentsRes, majorsRes, levelsRes] = await Promise.all([
-    admin.from("departments").select("id, code, name, name_ar"),
-    admin.from("majors").select("id, code, name, name_ar"),
-    admin.from("levels").select("id, level_number, name, name_ar"),
+  const [departmentsRes, programsRes, levelsRes] = await Promise.all([
+    admin.from("academic_departments").select("id, code, name, status"),
+    admin.from("academic_programs").select("id, department_id, code, name"),
+    admin.from("students").select("academic_level"),
   ]);
 
   if (departmentsRes.error) {
-    throw internalError(`فشل جلب الأقسام من قاعدة البيانات: ${departmentsRes.error.message}`);
+    throw internalError(
+      `فشل جلب الأقسام من قاعدة البيانات: ${departmentsRes.error.message}`,
+    );
   }
-  if (majorsRes.error) {
-    throw internalError(`فشل جلب التخصصات من قاعدة البيانات: ${majorsRes.error.message}`);
+  if (programsRes.error) {
+    throw internalError(
+      `فشل جلب البرامج/التخصصات من قاعدة البيانات: ${programsRes.error.message}`,
+    );
   }
   if (levelsRes.error) {
-    throw internalError(`فشل جلب المستويات من قاعدة البيانات: ${levelsRes.error.message}`);
+    throw internalError(
+      `فشل جلب المستويات الدراسية من قاعدة البيانات: ${levelsRes.error.message}`,
+    );
   }
 
   const departments: Record<string, string> = {};
@@ -68,34 +73,40 @@ export async function fetchValidationReferenceBundleFromDb(): Promise<LiveValida
     departments[canonical] = canonical;
     departments[canonical.toUpperCase()] = canonical;
     if (row.name) departments[row.name.trim()] = canonical;
-    if (row.name_ar) departments[row.name_ar.trim()] = canonical;
     if (row.code) departments[row.code.trim().toUpperCase()] = canonical;
     if (row.id !== undefined) departmentIdByCode[canonical] = String(row.id);
   }
 
   const majors: Record<string, string> = {};
   const majorIdByCode: Record<string, string> = {};
-  for (const row of (majorsRes.data ?? []) as DbLookupRow[]) {
+  for (const row of (programsRes.data ?? []) as DbLookupRow[]) {
     const canonical = String(row.code ?? row.name ?? row.id ?? "").trim();
     if (!canonical) continue;
     majors[canonical] = canonical;
     majors[canonical.toUpperCase()] = canonical;
     if (row.name) majors[row.name.trim()] = canonical;
-    if (row.name_ar) majors[row.name_ar.trim()] = canonical;
     if (row.code) majors[row.code.trim().toUpperCase()] = canonical;
     if (row.id !== undefined) majorIdByCode[canonical] = String(row.id);
   }
 
-  const levels: number[] = [];
+  const levelsSet = new Set<number>();
   const levelIdByNumber: Record<number, string> = {};
   for (const row of (levelsRes.data ?? []) as DbLookupRow[]) {
-    const num = Number(row.level_number ?? row.number ?? row.name);
-    if (Number.isInteger(num) && !levels.includes(num)) {
-      levels.push(num);
-      if (row.id !== undefined) levelIdByNumber[num] = String(row.id);
+    const num = Number(row.academic_level);
+    if (Number.isInteger(num) && num > 0) {
+      levelsSet.add(num);
+      levelIdByNumber[num] = String(num);
     }
   }
-  levels.sort((a, b) => a - b);
+
+  // في حال كان جدول الطلاب فارغاً أو لا يحتوي على مستويات بعد، نستخدم المستويات القياسية 1..8
+  const levels =
+    levelsSet.size > 0
+      ? Array.from(levelsSet).sort((a, b) => a - b)
+      : [1, 2, 3, 4, 5, 6, 7, 8];
+  for (const lvl of levels) {
+    levelIdByNumber[lvl] = String(lvl);
+  }
 
   return {
     ref: { departments, majors, levels },
@@ -159,22 +170,11 @@ export async function validateBeforeImportLive(
 
   for (const record of report.validRecords as ValidatedRecord[]) {
     const studentId = crypto.randomUUID();
-    const departmentId = bundle.departmentIdByCode[record.departmentCode] ?? null;
-    const majorId = record.majorCode ? (bundle.majorIdByCode[record.majorCode] ?? null) : null;
-    const levelId =
-      record.level !== undefined ? (bundle.levelIdByNumber[record.level] ?? null) : null;
-
     const { error: insertError } = await admin.from("students").insert({
       id: studentId,
       student_number: record.identifier,
-      full_name: record.fullName,
-      department_id: departmentId,
-      major_id: majorId,
-      level_id: levelId,
-      email: record.email ?? null,
-      phone: record.phone ?? null,
-      enrollment_status: record.enrollmentStatus ?? "active",
-      enrollment_date: record.dateValue ?? null,
+      academic_level: record.level ?? 1,
+      academic_status: record.enrollmentStatus ?? "active",
     });
 
     if (insertError) {
