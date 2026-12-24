@@ -7,6 +7,18 @@
 
 BEGIN;
 
+-- 0) تحصين ضد اختلاف المخطط الحي: إدخالات هذا الملف بلا id تعتمد
+-- قيمة افتراضية (gen_random_uuid) — تُثبَّت صراحة؛ وON CONFLICT على
+-- (role_id, permission_id) يحتاج قيد فرادة — تُزال التكرارات القائمة
+-- أولًا ثم يُنشأ فهرس فريد إن غاب القيد.
+ALTER TABLE public.permissions ALTER COLUMN id SET DEFAULT gen_random_uuid();
+DELETE FROM public.role_permissions a
+USING public.role_permissions b
+WHERE a.ctid < b.ctid
+  AND a.role_id = b.role_id AND a.permission_id = b.permission_id;
+CREATE UNIQUE INDEX IF NOT EXISTS role_permissions_role_permission_unique
+  ON public.role_permissions (role_id, permission_id);
+
 -- 1) نموذج الصلاحية وحدة×إجراء على جدول permissions القائم
 ALTER TABLE public.permissions ADD COLUMN IF NOT EXISTS module text;
 ALTER TABLE public.permissions ADD COLUMN IF NOT EXISTS action text;
