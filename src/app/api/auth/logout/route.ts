@@ -1,6 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isTokenRevoked, revokeCurrentSession, verifyAuthToken } from "@/lib/auth/sessionStore";
-import { logLogoutEvent } from "@/lib/audit/activityLogger";
+import type { SessionFailureCode } from "@/lib/auth/sessionService";
+import { getSessionService } from "@/lib/auth/supabaseSessionStore";
+import { accountDisabled, sessionExpired, unauthenticated } from "@/lib/errors/app-error";
+import { withErrorHandler } from "@/lib/errors/error-handler";
+
+/**
+ * GET/POST /api/auth/logout — التحقق من الجلسة وإنهاؤها.
+ *
+ * الجلسات في قاعدة البيانات (قرار المدير 19 ديسمبر 2026): الإبطال
+ * فوري الأثر على كل طلب لاحق ويبقى بعد إعادة التشغيل. رموز الفشل من
+ * جدول 3.4.3 بالغلاف الموحد: المُبطلة وغير الصالحة UNAUTHENTICATED،
+ * والمنتهية SESSION_EXPIRED، والحساب المعطّل ACCOUNT_DISABLED.
+ * أجسام النجاح بعقدها السابق حرفيًا: GET يعيد
+ * {authenticated: true, userId, sessionId} وPOST يعيد
+ * {success: true, message: "تم تسجيل الخروج بنجاح"}.
+ */
 
 function extractBearerToken(request: NextRequest): string | null {
   const authHeader = request.headers.get("authorization");
@@ -11,47 +25,39 @@ function extractBearerToken(request: NextRequest): string | null {
   return token.length > 0 ? token : null;
 }
 
-function unauthorizedResponse(): NextResponse {
-  return NextResponse.json(
-    {
-      success: false,
-      message:
-        "\u063a\u064a\u0631 \u0645\u0635\u0631\u062d \u0628\u0627\u0644\u0648\u0635\u0648\u0644",
-    },
-    { status: 401 },
-  );
+function throwForFailure(code: SessionFailureCode): never {
+  if (code === "SESSION_EXPIRED") {
+    throw sessionExpired();
+  }
+  if (code === "ACCOUNT_DISABLED") {
+    throw accountDisabled();
+  }
+  throw unauthenticated();
 }
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
+async function getHandler(request: NextRequest): Promise<NextResponse> {
   const token = extractBearerToken(request);
   if (!token) {
-    return unauthorizedResponse();
+    throw unauthenticated();
   }
-
-  const verified = verifyAuthToken(token);
-  if (!verified.valid || !verified.payload || isTokenRevoked(token)) {
-    return unauthorizedResponse();
+  const validation = await getSessionService().validateToken(token);
+  if (!validation.ok) {
+    throwForFailure(validation.code);
   }
-
   return NextResponse.json(
     {
       authenticated: true,
-      userId: verified.payload.sub,
-      sessionId: verified.payload.sid,
+      userId: validation.userId,
+      sessionId: validation.sessionId,
     },
     { status: 200 },
   );
 }
 
-export async function POST(request: NextRequest): Promise<NextResponse> {
+async function postHandler(request: NextRequest): Promise<NextResponse> {
   const token = extractBearerToken(request);
   if (!token) {
-    return unauthorizedResponse();
-  }
-
-  const verified = verifyAuthToken(token);
-  if (!verified.payload) {
-    return unauthorizedResponse();
+    throw unauthenticated();
   }
 
   let bodySessionId: string | undefined;
@@ -61,46 +67,34 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const parsed = JSON.parse(rawBody) as { sessionId?: unknown };
       if (parsed.sessionId !== undefined) {
         if (typeof parsed.sessionId !== "string" || !parsed.sessionId.trim()) {
-          return unauthorizedResponse();
+          throw unauthenticated();
         }
         bodySessionId = parsed.sessionId.trim();
       }
     }
-  } catch {
-    return unauthorizedResponse();
+  } catch (error) {
+    if (error instanceof Error && error.name === "AppError") {
+      throw error;
+    }
+    throw unauthenticated();
   }
 
-  const targetSessionId = bodySessionId ?? verified.payload.sid;
-  if (targetSessionId !== verified.payload.sid) {
-    return unauthorizedResponse();
-  }
-
-  const revocation = revokeCurrentSession({
-    sessionId: targetSessionId,
-    userId: verified.payload.sub,
+  const revocation = await getSessionService().revokeSession({
     token,
-    tokenExpiresAt: verified.payload.exp,
+    sessionId: bodySessionId ?? null,
   });
-
   if (!revocation.ok) {
-    return unauthorizedResponse();
-  }
-
-  if (!revocation.alreadyRevoked) {
-    logLogoutEvent({
-      userId: verified.payload.sub,
-      sessionId: targetSessionId,
-      loginEventId: revocation.session?.loginEventId ?? null,
-      loginTimestamp: revocation.session?.createdAt ?? null,
-    });
+    throw unauthenticated();
   }
 
   return NextResponse.json(
     {
       success: true,
-      message:
-        "\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062e\u0631\u0648\u062c \u0628\u0646\u062c\u0627\u062d",
+      message: "تم تسجيل الخروج بنجاح",
     },
     { status: 200 },
   );
 }
+
+export const GET = withErrorHandler(getHandler);
+export const POST = withErrorHandler(postHandler);

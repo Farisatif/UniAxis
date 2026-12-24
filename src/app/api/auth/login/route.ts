@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getAuthSecret } from "@/lib/env";
 import { verifyPassword } from "@/lib/auth/password";
-import { createSession } from "@/lib/auth/sessionStore";
+import { summarizeDevice } from "@/lib/auth/sessionService";
+import { getSessionService } from "@/lib/auth/supabaseSessionStore";
 import { isLocked, normalizeEmail, recordFailure, resetAttempts } from "@/lib/auth/rateLimit";
 import {
   accountDisabled,
@@ -33,7 +34,10 @@ import { withErrorHandler } from "@/lib/errors/error-handler";
  * أنشئ الجلسة والرمز مرتبطين به، أعد 200).
  *
  * - الرمز بنفس نظام مهمة تسجيل الخروج (sessionStore: HMAC-SHA256، حمولة
- *   sub/sid/iat/exp)، بصلاحية ساعة واحدة (3,600,000ms).
+ *   sub/sid/iat/exp)، والجلسة صف في user_sessions عبر خدمة الجلسات
+ *   (قرار المدير 19 ديسمبر 2026): مدة قصوى وخمول من إعدادات النظام
+ *   (60/30 دقيقة)، حد تزامن 3 بإبطال الأقدم، وIdempotency-Key يعيد
+ *   الجلسة نفسها عند تكرار الإرسال.
  * - مفتاح التوقيع من البيئة فقط (process.env.AUTH_SECRET عبر getAuthSecret)؛
  *   وغيابه فشل مغلق 500 مباشرة بعد التحقق من الحقول وقبل أي عمل على قاعدة
  *   البيانات أو إصدار أي رمز. القيمة الاحتياطية المكتوبة في sessionStore.ts
@@ -52,9 +56,6 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** تجزئة وهمية ثابتة (ملح أصفار) لمعادلة توقيت الاستجابة عند البريد غير الموجود — ليست لحساب حقيقي. */
 const DUMMY_HASH =
   "scrypt$16384$8$1$00000000000000000000000000000000$dc0c638ee23ad3db0f33139c97afa345b76bb80f66f7e7e95bb6ccd72ed3a42417957a35829578234aa2a18a9dbe06ce949c921a03c639364fbfe32246fae60c";
-
-/** صلاحية الرمز: ساعة واحدة (3,600,000ms) — نفس TTL الافتراضي في sessionStore. */
-const TOKEN_TTL_MS = 3_600_000;
 
 interface LoginUserRow {
   id: string;
@@ -272,18 +273,20 @@ async function loginHandler(request: NextRequest): Promise<Response> {
   // دون إصدار رمز — انظر logLoginAttempt).
   resetAttempts(email);
   const { roles, departments } = await fetchRolesAndDepartments(user.id);
-  const loginEventId = await logLoginAttempt({
+  await logLoginAttempt({
     userId: user.id,
     action: "AUTH_LOGIN_SUCCESS",
     result: "SUCCESS",
   });
 
-  const sessionId = crypto.randomUUID();
-  const { token } = createSession({
-    sessionId,
+  // إنشاء الجلسة في قاعدة البيانات (قرار المدير 19 ديسمبر 2026): مدد
+  // من إعدادات النظام، حد تزامن 3 بإبطال الأقدم، ملخص جهاز من ترويسة
+  // User-Agent دون تخزين الخام، ومفتاح عدم تكرار يعيد الجلسة نفسها.
+  // فشل إنشاء الجلسة فشل مغلق 500 دون رمز.
+  const { token } = await getSessionService().createSession({
     userId: user.id,
-    loginEventId,
-    ttlMs: TOKEN_TTL_MS,
+    deviceSummary: summarizeDevice(request.headers.get("user-agent")),
+    idempotencyKey: request.headers.get("idempotency-key"),
   });
 
   return NextResponse.json(

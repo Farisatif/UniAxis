@@ -2,13 +2,25 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "./route";
-import { signAuthToken } from "@/lib/auth/sessionStore";
+import {
+  createMemorySessionStore,
+  createSessionService,
+  type SessionService,
+} from "@/lib/auth/sessionService";
 
 /**
- * اختبارات GET /api/student/dashboard: رمز حقيقي موقّع بسرّ اختبار،
- * وعميل admin مُمثَّل في الذاكرة — لا قاعدة بيانات حقيقية.
+ * اختبارات GET /api/student/dashboard: جلسة حقيقية من خدمة الجلسات
+ * بمخزن ذاكرة (قرار المدير 19 ديسمبر 2026)، وعميل admin مُمثَّل في
+ * الذاكرة — لا قاعدة بيانات حقيقية.
  */
 vi.mock("@/lib/supabase/admin", () => ({ getAdminClient: vi.fn() }));
+
+const sessionTest = vi.hoisted(() => ({
+  service: null as unknown as SessionService,
+}));
+vi.mock("@/lib/auth/supabaseSessionStore", () => ({
+  getSessionService: () => sessionTest.service,
+}));
 
 import { getAdminClient } from "@/lib/supabase/admin";
 
@@ -69,6 +81,11 @@ function buildRequest(token?: string): NextRequest {
   });
 }
 
+/** سياق مسار فارغ — المعالج المغلَّف بـ withErrorHandler يتطلب سياقًا ولا يستخدمه. */
+const EMPTY_CONTEXT: { params: Promise<Record<string, string | string[]>> } = {
+  params: Promise.resolve({}),
+};
+
 const USER_ID = "user-1";
 const STUDENT_ID = "student-1";
 
@@ -128,6 +145,12 @@ function seedDb(): Record<string, Row[]> {
 beforeEach(() => {
   process.env.AUTH_SECRET = "student-dashboard-test-secret";
   mockedGetAdminClient.mockReturnValue(makeMockClient(seedDb()));
+  sessionTest.service = createSessionService({
+    store: createMemorySessionStore(),
+    readSettings: async () => ({ maxMinutes: 60, idleMinutes: 30 }),
+    writeAudit: async () => {},
+    getAccountStatus: async () => "active",
+  });
 });
 
 afterEach(() => {
@@ -137,18 +160,18 @@ afterEach(() => {
 
 describe("GET /api/student/dashboard", () => {
   it("يرفض بلا رمز", async () => {
-    const response = await GET(buildRequest());
+    const response = await GET(buildRequest(), EMPTY_CONTEXT);
     expect(response.status).toBe(401);
   });
 
   it("يرفض رمزًا مزوّرًا", async () => {
-    const response = await GET(buildRequest("forged.token.value"));
+    const response = await GET(buildRequest("forged.token.value"), EMPTY_CONTEXT);
     expect(response.status).toBe(401);
   });
 
   it("يعيد بيانات الطالب الحقيقية: محاضرات اليوم والحضور والطلبات", async () => {
-    const { token } = signAuthToken({ userId: USER_ID, sessionId: "sess-1" });
-    const response = await GET(buildRequest(token));
+    const { token } = await sessionTest.service.createSession({ userId: USER_ID });
+    const response = await GET(buildRequest(token), EMPTY_CONTEXT);
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.student.studentNumber).toBe("2026001");
@@ -162,8 +185,8 @@ describe("GET /api/student/dashboard", () => {
   });
 
   it("مستخدم بلا ملف طالب: أقسام فارغة بصدق، لا أرقام مختلقة", async () => {
-    const { token } = signAuthToken({ userId: "user-x", sessionId: "sess-2" });
-    const response = await GET(buildRequest(token));
+    const { token } = await sessionTest.service.createSession({ userId: "user-x" });
+    const response = await GET(buildRequest(token), EMPTY_CONTEXT);
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.student).toBeNull();

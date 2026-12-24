@@ -2,13 +2,25 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "./route";
-import { signAuthToken } from "@/lib/auth/sessionStore";
+import {
+  createMemorySessionStore,
+  createSessionService,
+  type SessionService,
+} from "@/lib/auth/sessionService";
 
 /**
- * اختبارات GET /api/secretary/dashboard: رمز حقيقي موقّع بسرّ اختبار،
- * وعميل admin مُمثَّل في الذاكرة — بوابة الدور والمؤشرات بلا قاعدة حقيقية.
+ * اختبارات GET /api/secretary/dashboard: جلسة حقيقية من خدمة الجلسات
+ * بمخزن ذاكرة (قرار المدير 19 ديسمبر 2026)، وعميل admin مُمثَّل في
+ * الذاكرة — بوابة الدور والمؤشرات بلا قاعدة حقيقية.
  */
 vi.mock("@/lib/supabase/admin", () => ({ getAdminClient: vi.fn() }));
+
+const sessionTest = vi.hoisted(() => ({
+  service: null as unknown as SessionService,
+}));
+vi.mock("@/lib/auth/supabaseSessionStore", () => ({
+  getSessionService: () => sessionTest.service,
+}));
 
 import { getAdminClient } from "@/lib/supabase/admin";
 
@@ -65,6 +77,11 @@ function buildRequest(token?: string): NextRequest {
   });
 }
 
+/** سياق مسار فارغ — المعالج المغلَّف بـ withErrorHandler يتطلب سياقًا ولا يستخدمه. */
+const EMPTY_CONTEXT: { params: Promise<Record<string, string | string[]>> } = {
+  params: Promise.resolve({}),
+};
+
 function seedDb(roleName: string): Record<string, Row[]> {
   const today = todayInAden();
   return {
@@ -95,6 +112,12 @@ function seedDb(roleName: string): Record<string, Row[]> {
 beforeEach(() => {
   process.env.AUTH_SECRET = "secretary-dashboard-test-secret";
   mockedGetAdminClient.mockReturnValue(makeMockClient(seedDb("supervisor")));
+  sessionTest.service = createSessionService({
+    store: createMemorySessionStore(),
+    readSettings: async () => ({ maxMinutes: 60, idleMinutes: 30 }),
+    writeAudit: async () => {},
+    getAccountStatus: async () => "active",
+  });
 });
 
 afterEach(() => {
@@ -104,20 +127,20 @@ afterEach(() => {
 
 describe("GET /api/secretary/dashboard", () => {
   it("يرفض بلا رمز وبرمز مزوّر", async () => {
-    expect((await GET(buildRequest())).status).toBe(401);
-    expect((await GET(buildRequest("forged.token.value"))).status).toBe(401);
+    expect((await GET(buildRequest(), EMPTY_CONTEXT)).status).toBe(401);
+    expect((await GET(buildRequest("forged.token.value"), EMPTY_CONTEXT)).status).toBe(401);
   });
 
   it("يرفض دورًا لا يحق له (طالب) بـ403", async () => {
     mockedGetAdminClient.mockReturnValue(makeMockClient(seedDb("student")));
-    const { token } = signAuthToken({ userId: "user-1", sessionId: "sess-student" });
-    const response = await GET(buildRequest(token));
+    const { token } = await sessionTest.service.createSession({ userId: "user-1" });
+    const response = await GET(buildRequest(token), EMPTY_CONTEXT);
     expect(response.status).toBe(403);
   });
 
   it("المشرف يحصل على مؤشرات حقيقية من الصفوف", async () => {
-    const { token } = signAuthToken({ userId: "user-1", sessionId: "sess-supervisor" });
-    const response = await GET(buildRequest(token));
+    const { token } = await sessionTest.service.createSession({ userId: "user-1" });
+    const response = await GET(buildRequest(token), EMPTY_CONTEXT);
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.roles).toEqual(["supervisor"]);
