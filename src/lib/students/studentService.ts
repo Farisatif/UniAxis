@@ -417,7 +417,7 @@ export function createSupabaseStudentRepository(): StudentRepository {
       return row ? { id: String(row.id), status: String(row.status) } : null;
     },
     async getDepartment(departmentId) {
-      const row = await one("departments", "id", departmentId);
+      const row = await one("academic_departments", "id", departmentId);
       return row ? { id: String(row.id) } : null;
     },
     async getStudentById(id) {
@@ -474,7 +474,7 @@ export function createSupabaseStudentRepository(): StudentRepository {
       return data ? String((data as Row).department_id) : null;
     },
     async getDepartmentRef(departmentId) {
-      const row = await one("departments", "id", departmentId);
+      const row = await one("academic_departments", "id", departmentId);
       return row
         ? { id: String(row.id), code: row.code ? String(row.code) : null, name: String(row.name) }
         : null;
