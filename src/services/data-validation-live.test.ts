@@ -31,29 +31,28 @@ describe("data-validation-live (Preview vs Commit parity proof)", () => {
       csvWithMixedRows,
       "student",
       "PREVIEW",
+      undefined,
       dbReferenceFixture,
     );
     const commit = await validateBeforeImportLive(
       csvWithMixedRows,
       "student",
       "COMMIT",
+      undefined,
       dbReferenceFixture,
     );
 
-    // 1. المعاينة = الاستيراد الفعلي بالأرقام نفسها للملف ذاته
     expect(preview.totalRows).toBe(4);
     expect(commit.totalRows).toBe(preview.totalRows);
     expect(commit.validCount).toBe(preview.validCount);
     expect(commit.invalidCount).toBe(preview.invalidCount);
     expect(commit.summaryByCategory).toEqual(preview.summaryByCategory);
 
-    // 2. لا يصل أي سجل خاطئ لقائمة السجلات الصالحة للحفظ
     expect(commit.validCount).toBe(2);
     expect(commit.invalidCount).toBe(2);
     expect(commit.validRecords.map((r) => r.identifier)).toEqual(["20261001", "20261004"]);
     expect(preview.persistedCount).toBe(0);
 
-    // 3. تقرير الأخطاء يحتوي الصف والقيمة المخالفة وإرشاد التصحيح
     expect(commit.errorReportCsv).toContain("MISSING_REQUIRED_FIELD");
     expect(commit.errorReportCsv).toContain("MISSING_REFERENCE");
     expect(commit.errorReportCsv).toContain("قسم_وهمي");
