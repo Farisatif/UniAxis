@@ -274,3 +274,25 @@ export function revokeCurrentSession({
     session,
   };
 }
+
+/**
+ * إبطال جميع الجلسات النشطة لمستخدم معين فوراً (عند تعطيل الحساب أو إعادة تعيين كلمة المرور).
+ */
+export function revokeAllUserSessions(userId: string): number {
+  const now = Date.now();
+  let revokedCount = 0;
+
+  for (const session of activeSessions.values()) {
+    if (session.userId === userId && session.active) {
+      session.active = false;
+      session.revokedAt = now;
+      if (session.tokenHash) {
+        const expiry = Math.max(session.expiresAt, now + 60_000);
+        revokedTokens.set(session.tokenHash, expiry);
+      }
+      revokedCount += 1;
+    }
+  }
+
+  return revokedCount;
+}
