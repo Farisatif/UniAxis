@@ -35,9 +35,15 @@ BEGIN
     ALTER TABLE public.courses ADD CONSTRAINT ck_courses_semester
       CHECK (semester IS NULL OR semester IN (1, 2));
   END IF;
+  -- قيد الحالة يُضاف فقط إن لم توجد قيم قائمة خارج active/suspended؛
+  -- وإلا يُبلَّغ عنها بدل إفشال الملف كله (تُصحَّح القيم ثم يُعاد التشغيل).
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_courses_status') THEN
-    ALTER TABLE public.courses ADD CONSTRAINT ck_courses_status
-      CHECK (status IN ('active', 'suspended'));
+    IF EXISTS (SELECT 1 FROM public.courses WHERE status NOT IN ('active', 'suspended')) THEN
+      RAISE NOTICE 'ck_courses_status لم يُضف: توجد قيم حالة قائمة خارج active/suspended';
+    ELSE
+      ALTER TABLE public.courses ADD CONSTRAINT ck_courses_status
+        CHECK (status IN ('active', 'suspended'));
+    END IF;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_courses_prerequisite_not_self') THEN
     ALTER TABLE public.courses ADD CONSTRAINT ck_courses_prerequisite_not_self
