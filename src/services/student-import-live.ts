@@ -81,10 +81,10 @@ export function createSupabaseImportRepository(): LiveImportRepository {
 
       const { data: existing, error: existingError } = await db
         .from("students")
-        .select("university_id");
+        .select("student_number");
       if (existingError) throw internalError(existingError.message);
       const existingStudentNumbers = ((existing as Row[]) ?? [])
-        .map((row) => String(row.university_id ?? ""))
+        .map((row) => String(row.student_number ?? ""))
         .filter(Boolean);
 
       return {
@@ -118,10 +118,10 @@ export function createSupabaseImportRepository(): LiveImportRepository {
       const studentId = crypto.randomUUID();
       const { error: studentError } = await db.from("students").insert({
         id: studentId,
-        department_id: departmentId,
         user_id: userId,
-        university_id: record.studentNumber,
-        level_id: null,
+        student_number: record.studentNumber,
+        academic_status: "active",
+        academic_level: record.level,
         study_type: "regular",
       });
       if (studentError) throw internalError(studentError.message);
