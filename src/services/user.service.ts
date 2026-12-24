@@ -42,9 +42,10 @@ export interface ListUsersQuery {
   search?: string;
   status?: UserStatus;
   roleName?: string;
+  department?: string;
   page?: number;
   limit?: number;
-  sortBy?: "full_name" | "email" | "status";
+  sortBy?: "full_name" | "email" | "status" | "role";
   sortOrder?: "asc" | "desc";
 }
 
@@ -63,6 +64,54 @@ function conflictError(message: string): AppError {
 
 function notFoundError(message = "المستخدم غير موجود."): AppError {
   return notFound(message);
+}
+
+function sanitizeSearchTerm(raw: string): string {
+  return raw.trim().replace(/[(),]/g, "").replace(/[%_]/g, "\\$&");
+}
+
+async function resolveUserIdsByRole(roleName: string): Promise<string[] | null> {
+  const target = roleName.trim().toLowerCase();
+  if (!target) return null;
+  const supabase = getAdminClient();
+  const { data: roles, error: rolesErr } = await supabase.from("roles").select("id, name");
+  if (rolesErr) throw internalError(undefined, rolesErr);
+
+  const matchedRoleIds = (roles ?? [])
+    .filter((r) => String(r.name).toLowerCase() === target)
+    .map((r) => r.id as string);
+  if (matchedRoleIds.length === 0) return [];
+
+  const { data: links, error: linksErr } = await supabase
+    .from("user_roles")
+    .select("user_id")
+    .in("role_id", matchedRoleIds);
+  if (linksErr) throw internalError(undefined, linksErr);
+
+  return Array.from(new Set((links ?? []).map((l) => l.user_id as string)));
+}
+
+async function resolveUserIdsByDepartment(department: string): Promise<string[] | null> {
+  const target = department.trim().toLowerCase();
+  if (!target) return null;
+  const supabase = getAdminClient();
+  const { data: depts, error: deptsErr } = await supabase
+    .from("academic_departments")
+    .select("id, name");
+  if (deptsErr) throw internalError(undefined, deptsErr);
+
+  const matchedDeptIds = (depts ?? [])
+    .filter((d) => String(d.id) === department.trim() || String(d.name).toLowerCase() === target)
+    .map((d) => d.id as string);
+  if (matchedDeptIds.length === 0) return [];
+
+  const { data: links, error: linksErr } = await supabase
+    .from("user_departments")
+    .select("user_id")
+    .in("department_id", matchedDeptIds);
+  if (linksErr) throw internalError(undefined, linksErr);
+
+  return Array.from(new Set((links ?? []).map((l) => l.user_id as string)));
 }
 
 async function logUserAudit(params: {
@@ -402,29 +451,79 @@ export async function listUsers(query: ListUsersQuery): Promise<{
   const ascending = (query.sortOrder ?? "asc") === "asc";
 
   const supabase = getAdminClient();
-  let req = supabase
-    .from("users")
-    .select("id, email, full_name, status", { count: "exact" })
-    .order(sortBy, { ascending })
-    .range(from, to);
 
+  let allowedIds: string[] | null = null;
+
+  if (query.roleName && query.roleName.trim()) {
+    const roleUserIds = await resolveUserIdsByRole(query.roleName);
+    if (roleUserIds !== null) {
+      if (roleUserIds.length === 0) {
+        return { items: [], total: 0, page, limit };
+      }
+      allowedIds = roleUserIds;
+    }
+  }
+
+  if (query.department && query.department.trim()) {
+    const deptUserIds = await resolveUserIdsByDepartment(query.department);
+    if (deptUserIds !== null) {
+      if (deptUserIds.length === 0) {
+        return { items: [], total: 0, page, limit };
+      }
+      if (allowedIds === null) {
+        allowedIds = deptUserIds;
+      } else {
+        const deptSet = new Set(deptUserIds);
+        allowedIds = allowedIds.filter((id) => deptSet.has(id));
+        if (allowedIds.length === 0) {
+          return { items: [], total: 0, page, limit };
+        }
+      }
+    }
+  }
+
+  let req = supabase.from("users").select("id, email, full_name, status", { count: "exact" });
+
+  if (allowedIds !== null) {
+    req = req.in("id", allowedIds);
+  }
   if (query.status) {
     req = req.eq("status", query.status);
   }
   if (query.search && query.search.trim()) {
-    const term = query.search.trim();
-    req = req.or(`full_name.ilike.%${term}%,email.ilike.%${term}%`);
+    const term = sanitizeSearchTerm(query.search);
+    if (term) {
+      req = req.or(`full_name.ilike.%${term}%,email.ilike.%${term}%`);
+    }
   }
+
+  if (sortBy === "role") {
+    const { data, count, error } = await req;
+    if (error) throw internalError(undefined, error);
+
+    const hydrated = await hydrateUserRelations((data ?? []) as RawUserRow[]);
+    hydrated.sort((a, b) => {
+      const ra = (a.roles[0]?.name ?? "").toLowerCase();
+      const rb = (b.roles[0]?.name ?? "").toLowerCase();
+      const cmp = ra.localeCompare(rb);
+      return ascending ? cmp : -cmp;
+    });
+
+    const total = count ?? hydrated.length;
+    return {
+      items: hydrated.slice(from, to + 1),
+      total,
+      page,
+      limit,
+    };
+  }
+
+  req = req.order(sortBy, { ascending }).range(from, to);
 
   const { data, count, error } = await req;
   if (error) throw internalError(undefined, error);
 
-  let items = await hydrateUserRelations((data ?? []) as RawUserRow[]);
-  if (query.roleName && query.roleName.trim()) {
-    const target = query.roleName.trim().toLowerCase();
-    items = items.filter((u) => u.roles.some((r) => r.name.toLowerCase() === target));
-  }
-
+  const items = await hydrateUserRelations((data ?? []) as RawUserRow[]);
   return {
     items,
     total: count ?? items.length,
