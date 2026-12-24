@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>إدارة المقررات — UniAxis</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        background: #f8f6ff;
+        color: #17233f;
+        margin: 2rem;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #fff;
+      }
+      th,
+      td {
+        padding: 0.6rem;
+        border-bottom: 1px solid #e5e0f5;
+        text-align: right;
+      }
+      input,
+      select,
+      button {
+        padding: 0.5rem;
+        margin: 0.2rem;
+      }
+      .card {
+        background: #fff;
+        border-radius: 12px;
+        padding: 1rem;
+        margin: 1rem 0;
+      }
+      .err {
+        color: #b00020;
+        font-size: 0.85rem;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>إدارة المقررات الدراسية</h1>
+    <div>
+      <input id="q" type="search" placeholder="بحث بالرمز أو الاسم" aria-label="بحث" />
+      <select id="fDept" aria-label="فلتر القسم"></select>
+      <select id="fLevel" aria-label="فلتر المستوى">
+        <option value="">كل المستويات</option>
+        <option>1</option>
+        <option>2</option>
+        <option>3</option>
+        <option>4</option>
+      </select>
+      <select id="fStatus" aria-label="فلتر الحالة">
+        <option value="">كل الحالات</option>
+        <option value="active">نشط</option>
+        <option value="suspended">موقوف</option>
+      </select>
+      <select id="sort" aria-label="الفرز">
+        <option value="code">فرز بالرمز</option>
+        <option value="name">فرز بالاسم</option>
+      </select>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>الرمز</th>
+          <th>الاسم</th>
+          <th>القسم</th>
+          <th>الساعات</th>
+          <th>المستوى/الفصل</th>
+          <th>الحالة</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="card">
+      <h2 id="formTitle">إنشاء مقرر</h2>
+      <form id="f" novalidate>
+        <label>الاسم <input name="name" required /></label><span class="err" data-err="name"></span>
+        <label>الرمز <input name="code" required placeholder="IT101" /></label
+        ><span class="err" data-err="code"></span>
+        <label
+          >القسم
+          <select name="departmentId" id="dept"></select></label
+        ><span class="err" data-err="departmentId"></span>
+        <label>الساعات <input name="creditHours" type="number" min="1" max="6" required /></label
+        ><span class="err" data-err="creditHours"></span>
+        <label
+          >المستوى
+          <select name="level">
+            <option>1</option>
+            <option>2</option>
+            <option>3</option>
+            <option>4</option>
+          </select></label
+        ><span class="err" data-err="level"></span>
+        <label
+          >الفصل
+          <select name="semester">
+            <option>1</option>
+            <option>2</option>
+          </select></label
+        ><span class="err" data-err="semester"></span>
+        <label>الوصف <input name="description" /></label>
+        <label
+          >المتطلب السابق
+          <select name="prerequisiteId" id="prereq"></select></label
+        ><span class="err" data-err="prerequisiteId"></span>
+        <button>حفظ</button>
+        <button type="button" id="cancel" hidden>إلغاء التعديل</button>
+      </form>
+    </div>
+    <div class="card" id="summary" hidden></div>
+    <script type="module">
+      import {
+        createCourseStore,
+        listCourses,
+        createCourse,
+        updateCourse,
+        prerequisiteOptions,
+        getCourseSummary,
+        setCourseStatus,
+      } from "./src/lib/courses/courseService.mjs";
+      // بيانات عرض محلية حتى الربط الحي بقاعدة البيانات (انظر ملف الأدلة).
+      const store = createCourseStore({
+        departments: [{ id: "it", name: "تقنية المعلومات" }],
+        courses: [],
+        sections: [],
+      });
+      const role = "supervisor"; // يأتي من جلسة المستخدم عند الربط الحي
+      let editing = null;
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) =>
+        String(s ?? "").replace(
+          /[&<>"']/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+        );
+
+      function fillDepartments() {
+        const opts = [...store.departments.values()]
+          .map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`)
+          .join("");
+        $("dept").innerHTML = opts;
+        $("fDept").innerHTML = `<option value="">كل الأقسام</option>` + opts;
+      }
+      function fillPrereq() {
+        const opts = prerequisiteOptions(store, $("dept").value, editing);
+        $("prereq").innerHTML =
+          `<option value="">بلا متطلب سابق</option>` +
+          opts.map((o) => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join("");
+      }
+      function render() {
+        const rows = listCourses(store, {
+          query: $("q").value,
+          departmentId: $("fDept").value || null,
+          level: $("fLevel").value || null,
+          status: $("fStatus").value || null,
+          sortBy: $("sort").value,
+        });
+        $("rows").innerHTML = rows
+          .map(
+            (c) => `<tr>
+    <td>${esc(c.code)}</td><td>${esc(c.name)}</td><td>${esc(c.departmentName)}</td>
+    <td>${c.creditHours}</td><td>${c.level} / ${c.semester}</td><td>${esc(c.statusLabel)}</td>
+    <td><button data-act="edit" data-id="${esc(c.id)}">تعديل</button>
+    <button data-act="view" data-id="${esc(c.id)}">ملخص</button>
+    <button data-act="toggle" data-id="${esc(c.id)}">${c.status === "active" ? "إيقاف" : "تفعيل"}</button></td></tr>`,
+          )
+          .join("");
+        fillPrereq();
+      }
+      for (const id of ["q", "fDept", "fLevel", "fStatus", "sort"])
+        $(id).addEventListener("input", render);
+      $("dept").addEventListener("change", fillPrereq);
+      $("f").addEventListener("submit", (e) => {
+        e.preventDefault();
+        document.querySelectorAll("[data-err]").forEach((s) => (s.textContent = ""));
+        const v = Object.fromEntries(new FormData(e.target));
+        v.prerequisiteId ||= null;
+        try {
+          editing ? updateCourse(store, editing, v, role) : createCourse(store, v, role);
+          editing = null;
+          e.target.reset();
+          $("cancel").hidden = true;
+          $("formTitle").textContent = "إنشاء مقرر";
+          render();
+        } catch (err) {
+          // أخطاء الخادم على الحقول نفسها
+          for (const [field, message] of Object.entries(err.fieldErrors ?? {})) {
+            const slot = document.querySelector(`[data-err="${field}"]`);
+            if (slot) slot.textContent = message;
+          }
+          if (!err.fieldErrors) alert(err.message);
+        }
+      });
+      $("cancel").addEventListener("click", () => {
+        editing = null;
+        $("f").reset();
+        $("cancel").hidden = true;
+        $("formTitle").textContent = "إنشاء مقرر";
+        render();
+      });
+      $("rows").addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        const { act, id } = b.dataset;
+        const course = listCourses(store).find((c) => c.id === id);
+        if (act === "edit") {
+          editing = id;
+          $("cancel").hidden = false;
+          $("formTitle").textContent = `تعديل ${course.code}`;
+          const f = $("f");
+          for (const k of [
+            "name",
+            "code",
+            "departmentId",
+            "creditHours",
+            "level",
+            "semester",
+            "description",
+          ])
+            f.elements[k].value = course[k] ?? "";
+          fillPrereq();
+          f.elements.prerequisiteId.value = course.prerequisiteId ?? "";
+        }
+        if (act === "view") {
+          const s = getCourseSummary(store, id);
+          $("summary").hidden = false;
+          $("summary").innerHTML = `<h2>ملخص ${esc(s.course.code)} — ${esc(s.course.name)}</h2>
+      <p>شعب الفصل الحالي: ${s.currentSemesterSections.length} ·
+      الدكاترة: ${s.doctors.map((d) => esc(d.name)).join("، ") || "—"} ·
+      عدد الطلاب: ${s.studentCount}</p>
+      <p><a href="${esc(s.sectionsHref)}">كل شعب المقرر (بالفلتر)</a></p>
+      <ul>${s.currentSemesterSections
+        .map(
+          (x) =>
+            `<li><a href="${esc(x.href)}">${esc(x.label)}</a> — ${esc(x.doctorName ?? "بلا دكتور")} · ${x.studentCount} طالب</li>`,
+        )
+        .join("")}</ul>`;
+        }
+        if (act === "toggle") {
+          const next = course.status === "active" ? "suspended" : "active";
+          if (
+            !confirm(`تأكيد تغيير حالة ${course.code} إلى ${next === "active" ? "نشط" : "موقوف"}؟`)
+          )
+            return;
+          try {
+            setCourseStatus(store, id, next, { actor: role, role, confirmed: true });
+            render();
+          } catch (err) {
+            alert(err.message);
+          }
+        }
+      });
+      fillDepartments();
+      render();
+    </script>
+  </body>
+</html>
