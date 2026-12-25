@@ -84,6 +84,9 @@ export function createTermService(repo: TermRepository) {
     if (!input.startDate || !input.endDate || input.startDate > input.endDate) {
       details.push(detail("startDate", "تواريخ الفصل غير صالحة"));
     }
+    if (Boolean(input.registrationStart) !== Boolean(input.registrationEnd)) {
+      details.push(detail("registrationStart", "فترة التسجيل تحتاج تاريخي البدء والانتهاء معًا"));
+    }
     if (input.registrationStart && input.registrationEnd) {
       if (input.registrationStart > input.registrationEnd) {
         details.push(detail("registrationStart", "بداية فترة التسجيل يجب أن تكون قبل نهايتها"));
@@ -182,6 +185,12 @@ export function createTermService(repo: TermRepository) {
     const next = { ...term, ...patch };
     if (next.startDate > next.endDate) {
       throw validationError([detail("startDate", "تواريخ الفصل غير صالحة")], "تواريخ غير صالحة");
+    }
+    if (Boolean(next.registrationStart) !== Boolean(next.registrationEnd)) {
+      throw validationError(
+        [detail("registrationStart", "فترة التسجيل تحتاج تاريخي البدء والانتهاء معًا")],
+        "فترة تسجيل غير صالحة",
+      );
     }
     if (next.registrationStart && next.registrationEnd) {
       if (next.registrationStart > next.registrationEnd) {

@@ -130,4 +130,10 @@ describe("termService", () => {
       svc.updateTermDates(term.id, { registrationEnd: "2027-02-01" }, "admin"),
     ).rejects.toThrow();
   });
+
+  it("rejects single-sided registration windows", async () => {
+    const svc = createTermService(makeRepo());
+    await expect(svc.createTerm({ ...first, registrationEnd: undefined })).rejects.toThrow();
+    await expect(svc.createTerm({ ...first, registrationStart: undefined })).rejects.toThrow();
+  });
 });
