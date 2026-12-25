@@ -8,3 +8,14 @@ ALTER TABLE public.academic_terms
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_academic_terms_year_name_unique
   ON public.academic_terms (academic_year_id, name);
+
+-- منع تداخل تواريخ فصلين لنفس العام بقيد في قاعدة البيانات نفسها.
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+ALTER TABLE public.academic_terms
+  DROP CONSTRAINT IF EXISTS academic_terms_no_overlap_same_year;
+ALTER TABLE public.academic_terms
+  ADD CONSTRAINT academic_terms_no_overlap_same_year
+  EXCLUDE USING gist (
+    academic_year_id WITH =,
+    daterange(start_date, end_date, '[]') WITH &&
+  ) WHERE (start_date IS NOT NULL AND end_date IS NOT NULL);
