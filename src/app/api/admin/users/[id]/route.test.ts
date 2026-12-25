@@ -50,7 +50,9 @@ describe("PATCH /api/admin/users/[id]", () => {
   });
 
   it("فشل: يرفض تحديث البريد إلى بريد مستخدم مسبقاً (409 CONFLICT)", async () => {
-    mockUpdateUser.mockRejectedValue(new AppError("CONFLICT", { message: "البريد الإلكتروني مستخدم مسبقاً." }));
+    mockUpdateUser.mockRejectedValue(
+      new AppError("CONFLICT", { message: "البريد الإلكتروني مستخدم مسبقاً." }),
+    );
 
     const req = new NextRequest("http://localhost/api/admin/users/u-1", {
       method: "PATCH",
@@ -81,5 +83,3 @@ describe("PATCH /api/admin/users/[id]", () => {
     });
   });
 });
-
-

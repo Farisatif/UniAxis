@@ -34,21 +34,31 @@ describe("GET & POST /api/admin/users", () => {
       limit: 20,
     } as never);
 
-    const req = new NextRequest("http://localhost/api/admin/users?status=active&sortBy=email&sortOrder=desc&page=2&limit=10");
+    const req = new NextRequest(
+      "http://localhost/api/admin/users?status=active&sortBy=email&sortOrder=desc&page=2&limit=10",
+    );
     const res = await GET(req, { params: Promise.resolve({}) });
     const body = await res.json();
 
     expect(res.status).toBe(200);
     expect(body.total).toBe(1);
     expect(mockListUsers).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "active", sortBy: "email", sortOrder: "desc", page: 2, limit: 10 }),
+      expect.objectContaining({
+        status: "active",
+        sortBy: "email",
+        sortOrder: "desc",
+        page: 2,
+        limit: 10,
+      }),
     );
   });
 
   it("GET حدّية: يتجاهل قيم status و sortBy غير المعروفة ويستخدم الافتراضي", async () => {
     mockListUsers.mockResolvedValue({ users: [], total: 0, page: 1, limit: 20 } as never);
 
-    const req = new NextRequest("http://localhost/api/admin/users?status=unknown&sortBy=password_hash");
+    const req = new NextRequest(
+      "http://localhost/api/admin/users?status=unknown&sortBy=password_hash",
+    );
     const res = await GET(req, { params: Promise.resolve({}) });
 
     expect(res.status).toBe(200);
@@ -107,7 +117,9 @@ describe("GET & POST /api/admin/users", () => {
   });
 
   it("POST فشل: يرفض تكرار البريد الإلكتروني (409 CONFLICT)", async () => {
-    mockCreateUser.mockRejectedValue(new AppError("CONFLICT", { message: "البريد الإلكتروني مستخدم مسبقاً." }));
+    mockCreateUser.mockRejectedValue(
+      new AppError("CONFLICT", { message: "البريد الإلكتروني مستخدم مسبقاً." }),
+    );
 
     const req = new NextRequest("http://localhost/api/admin/users", {
       method: "POST",
@@ -146,7 +158,3 @@ describe("GET & POST /api/admin/users", () => {
     });
   });
 });
-
-
-
-

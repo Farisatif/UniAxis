@@ -6,14 +6,14 @@
 
 ## 1. ملخص التغطية حسب الأولوية
 
-| الأولوية | الخدمة | ملفات الاختبار | عدد الاختبارات | النتيجة |
-| :--- | :--- | :--- | :---: | :---: |
-| 1 | **تسجيل الدخول** | `src/app/api/auth/login/route.test.ts`، `src/lib/auth/loginAdapter.test.ts`، `src/lib/auth/loginForm.test.ts`، `src/lib/auth/rateLimit.test.ts`، `src/lib/auth/identity.test.ts` | 56 | ناجح (56/56) |
-| 2 | **كلمات المرور وإعادة التعيين** | `src/lib/auth/password.test.ts`، `src/app/api/admin/users/[id]/reset-password/route.test.ts` | 7 | ناجح (7/7) |
-| 3 | **تعطيل الحساب وتفعيله** | `src/app/api/admin/users/[id]/status/route.test.ts` | 4 | ناجح (4/4) |
-| 4 | **إنشاء الحساب وتحديثه وربط الأدوار الستة** | `src/services/user.service.test.ts`، `src/app/api/admin/users/route.test.ts`، `src/app/api/admin/users/[id]/route.test.ts` | 22 | ناجح (22/22) |
-| 5 | **تسجيل الخروج والجلسات** | `src/app/api/auth/logout/route.test.ts`، `src/lib/auth/session.test.ts`، `src/lib/auth/sessionStore.test.ts` | 15 | ناجح (15/15) |
-| **الإجمالي** | — | **14 ملفاً** | **104** | **104/104 (100%)** |
+| الأولوية     | الخدمة                                      | ملفات الاختبار                                                                                                                                                                   | عدد الاختبارات |      النتيجة       |
+| :----------- | :------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------: | :----------------: |
+| 1            | **تسجيل الدخول**                            | `src/app/api/auth/login/route.test.ts`، `src/lib/auth/loginAdapter.test.ts`، `src/lib/auth/loginForm.test.ts`، `src/lib/auth/rateLimit.test.ts`، `src/lib/auth/identity.test.ts` |       56       |    ناجح (56/56)    |
+| 2            | **كلمات المرور وإعادة التعيين**             | `src/lib/auth/password.test.ts`، `src/app/api/admin/users/[id]/reset-password/route.test.ts`                                                                                     |       7        |     ناجح (7/7)     |
+| 3            | **تعطيل الحساب وتفعيله**                    | `src/app/api/admin/users/[id]/status/route.test.ts`                                                                                                                              |       4        |     ناجح (4/4)     |
+| 4            | **إنشاء الحساب وتحديثه وربط الأدوار الستة** | `src/services/user.service.test.ts`، `src/app/api/admin/users/route.test.ts`، `src/app/api/admin/users/[id]/route.test.ts`                                                       |       22       |    ناجح (22/22)    |
+| 5            | **تسجيل الخروج والجلسات**                   | `src/app/api/auth/logout/route.test.ts`، `src/lib/auth/session.test.ts`، `src/lib/auth/sessionStore.test.ts`                                                                     |       15       |    ناجح (15/15)    |
+| **الإجمالي** | —                                           | **14 ملفاً**                                                                                                                                                                      |    **104**     | **104/104 (100%)** |
 
 ## 2. التحقق من الحالات الإلزامية الصريحة
 

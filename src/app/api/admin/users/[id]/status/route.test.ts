@@ -75,7 +75,9 @@ describe("PATCH /api/admin/users/[id]/status", () => {
   });
 
   it("فشل: يرجع 404 إذا لم يوجد المستخدم", async () => {
-    mockSetUserStatus.mockRejectedValue(new AppError("NOT_FOUND", { message: "المستخدم غير موجود" }));
+    mockSetUserStatus.mockRejectedValue(
+      new AppError("NOT_FOUND", { message: "المستخدم غير موجود" }),
+    );
 
     const req = new NextRequest("http://localhost/api/admin/users/missing/status", {
       method: "PATCH",
@@ -87,5 +89,3 @@ describe("PATCH /api/admin/users/[id]/status", () => {
     expect(res.status).toBe(404);
   });
 });
-
-
