@@ -19,3 +19,17 @@ ALTER TABLE public.academic_terms
     academic_year_id WITH =,
     daterange(start_date, end_date, '[]') WITH &&
   ) WHERE (start_date IS NOT NULL AND end_date IS NOT NULL);
+
+-- قيود قيم الحالة والنوع وفصل حالٍ وحيد في القاعدة نفسها.
+ALTER TABLE public.academic_terms
+  DROP CONSTRAINT IF EXISTS academic_terms_status_check;
+ALTER TABLE public.academic_terms
+  ADD CONSTRAINT academic_terms_status_check
+  CHECK (status IN ('planned', 'active', 'closed', 'archived'));
+ALTER TABLE public.academic_terms
+  DROP CONSTRAINT IF EXISTS academic_terms_term_type_check;
+ALTER TABLE public.academic_terms
+  ADD CONSTRAINT academic_terms_term_type_check
+  CHECK (term_type IN ('first', 'second', 'summer'));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_academic_terms_single_active
+  ON public.academic_terms ((1)) WHERE status = 'active';

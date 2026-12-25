@@ -112,4 +112,22 @@ describe("termService", () => {
     expect(archived.status).toBe("archived");
     expect((await svc.listTerms("y2026")).length).toBe(1);
   });
+
+  it("rejects reversed registration window on create and on date update", async () => {
+    const svc = createTermService(makeRepo());
+    await expect(
+      svc.createTerm({ ...first, registrationStart: "2026-09-15", registrationEnd: "2026-09-01" }),
+    ).rejects.toThrow();
+    const term = await svc.createTerm(first);
+    await expect(
+      svc.updateTermDates(
+        term.id,
+        { registrationStart: "2026-09-20", registrationEnd: "2026-09-10" },
+        "admin",
+      ),
+    ).rejects.toThrow();
+    await expect(
+      svc.updateTermDates(term.id, { registrationEnd: "2027-02-01" }, "admin"),
+    ).rejects.toThrow();
+  });
 });

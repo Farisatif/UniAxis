@@ -84,12 +84,13 @@ export function createTermService(repo: TermRepository) {
     if (!input.startDate || !input.endDate || input.startDate > input.endDate) {
       details.push(detail("startDate", "تواريخ الفصل غير صالحة"));
     }
-    if (
-      input.registrationStart &&
-      input.registrationEnd &&
-      (input.registrationStart < input.startDate || input.registrationEnd > input.endDate)
-    ) {
-      details.push(detail("registrationStart", "فترة التسجيل يجب أن تكون داخل تواريخ الفصل"));
+    if (input.registrationStart && input.registrationEnd) {
+      if (input.registrationStart > input.registrationEnd) {
+        details.push(detail("registrationStart", "بداية فترة التسجيل يجب أن تكون قبل نهايتها"));
+      }
+      if (input.registrationStart < input.startDate || input.registrationEnd > input.endDate) {
+        details.push(detail("registrationStart", "فترة التسجيل يجب أن تكون داخل تواريخ الفصل"));
+      }
     }
     if (details.length) throw validationError(details, "بيانات الفصل غير صالحة");
 
@@ -181,6 +182,20 @@ export function createTermService(repo: TermRepository) {
     const next = { ...term, ...patch };
     if (next.startDate > next.endDate) {
       throw validationError([detail("startDate", "تواريخ الفصل غير صالحة")], "تواريخ غير صالحة");
+    }
+    if (next.registrationStart && next.registrationEnd) {
+      if (next.registrationStart > next.registrationEnd) {
+        throw validationError(
+          [detail("registrationStart", "بداية فترة التسجيل يجب أن تكون قبل نهايتها")],
+          "فترة تسجيل غير صالحة",
+        );
+      }
+      if (next.registrationStart < next.startDate || next.registrationEnd > next.endDate) {
+        throw validationError(
+          [detail("registrationStart", "فترة التسجيل يجب أن تكون داخل تواريخ الفصل")],
+          "فترة تسجيل غير صالحة",
+        );
+      }
     }
     const terms = await repo.listTerms();
     const clash = terms.some(
