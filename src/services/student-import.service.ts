@@ -1,3 +1,9 @@
+import {
+  checkDuplicatesForImport,
+  type DuplicateMatch,
+  type DuplicateRecordCandidate,
+} from "./duplicate-detection.service";
+
 export interface StudentImportRow {
   rowNumber: number;
   studentNumber: string;
@@ -48,6 +54,7 @@ export interface StudentImportReport {
   importedStudents: ImportedStudentRecord[];
   errors: StudentImportRowError[];
   errorReportCsv: string;
+  suspectedDuplicates?: DuplicateMatch[];
 }
 
 export interface StudentImportReferenceData {
@@ -228,6 +235,15 @@ export function importStudentsFromCsv(
   const passwordPrefix = ref.initialPasswordPrefix ?? "UniAxis@";
   const importedStudents: ImportedStudentRecord[] = [];
   const errors: StudentImportRowError[] = [];
+  const suspectedDuplicates: DuplicateMatch[] = [];
+  const duplicatePool: DuplicateRecordCandidate[] = (ref.existingStudentNumbers ?? []).map(
+    (num) => ({
+      id: `existing_${num.trim().toUpperCase()}`,
+      entityType: "student",
+      identifier: num.trim().toUpperCase(),
+      fullName: "",
+    }),
+  );
 
   for (let i = 1; i < lines.length; i += 1) {
     const rowNumber = i + 1;
@@ -258,7 +274,19 @@ export function importStudentsFromCsv(
       continue;
     }
 
-    if (knownStudentNumbers.has(studentNumber)) {
+    const incomingCandidate: DuplicateRecordCandidate = {
+      id: `row_${rowNumber}`,
+      entityType: "student",
+      identifier: studentNumber,
+      fullName,
+      email,
+      phone,
+    };
+    const dupCheck = checkDuplicatesForImport([incomingCandidate], duplicatePool);
+    if (dupCheck.flaggedSuspected.length > 0) {
+      suspectedDuplicates.push(...dupCheck.flaggedSuspected);
+    }
+    if (dupCheck.blockedConfirmed.length > 0 || knownStudentNumbers.has(studentNumber)) {
       reject(
         "DUPLICATE_STUDENT_NUMBER",
         `الرقم الجامعي "${studentNumber}" موجود مسبقاً ولا يمكن تكراره.`,
@@ -288,6 +316,7 @@ export function importStudentsFromCsv(
     }
 
     knownStudentNumbers.add(studentNumber);
+    duplicatePool.push(incomingCandidate);
     importedStudents.push({
       id: `stu_${studentNumber}`,
       studentNumber,
@@ -312,5 +341,6 @@ export function importStudentsFromCsv(
     importedStudents,
     errors,
     errorReportCsv: generateErrorReportCsv(errors),
+    suspectedDuplicates,
   };
 }
