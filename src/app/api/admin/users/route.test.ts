@@ -35,7 +35,7 @@ describe("GET & POST /api/admin/users", () => {
     } as never);
 
     const req = new NextRequest("http://localhost/api/admin/users?status=active&sortBy=email&sortOrder=desc&page=2&limit=10");
-    const res = await GET(req);
+    const res = await GET(req, { params: Promise.resolve({}) });
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -49,7 +49,7 @@ describe("GET & POST /api/admin/users", () => {
     mockListUsers.mockResolvedValue({ users: [], total: 0, page: 1, limit: 20 } as never);
 
     const req = new NextRequest("http://localhost/api/admin/users?status=unknown&sortBy=password_hash");
-    const res = await GET(req);
+    const res = await GET(req, { params: Promise.resolve({}) });
 
     expect(res.status).toBe(200);
     expect(mockListUsers).toHaveBeenCalledWith(
@@ -60,7 +60,7 @@ describe("GET & POST /api/admin/users", () => {
   it("GET فشل: يرجع 401 عند غياب صلاحية المدير", async () => {
     mockRequireAdmin.mockRejectedValue(new AppError("UNAUTHENTICATED", { message: "غير مصرح" }));
     const req = new NextRequest("http://localhost/api/admin/users");
-    const res = await GET(req);
+    const res = await GET(req, { params: Promise.resolve({}) });
     expect(res.status).toBe(401);
   });
 
@@ -92,7 +92,7 @@ describe("GET & POST /api/admin/users", () => {
       }),
     });
 
-    const res = await POST(req);
+    const res = await POST(req, { params: Promise.resolve({}) });
     const body = await res.json();
 
     expect(res.status).toBe(201);
@@ -120,7 +120,7 @@ describe("GET & POST /api/admin/users", () => {
       }),
     });
 
-    const res = await POST(req);
+    const res = await POST(req, { params: Promise.resolve({}) });
     expect(res.status).toBe(409);
   });
 
@@ -135,7 +135,7 @@ describe("GET & POST /api/admin/users", () => {
       body: JSON.stringify({ fullName: 123, email: null, password: true }),
     });
 
-    const res = await POST(req);
+    const res = await POST(req, { params: Promise.resolve({}) });
     expect(res.status).toBe(422);
     expect(mockCreateUser).toHaveBeenCalledWith({
       actorId: "admin-actor-1",
@@ -146,6 +146,7 @@ describe("GET & POST /api/admin/users", () => {
     });
   });
 });
+
 
 
 
