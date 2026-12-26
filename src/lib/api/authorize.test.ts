@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { evaluateOperation, type ActorPermissions, type Authorize } from "./authorize";
 import { forbidden } from "@/lib/errors/app-error";
+import { createIsolationGuard, scopeFromActor } from "./departmentIsolation";
 import { createResourceHandlers } from "./resourceHandlers";
 import { InMemoryResourceRepository } from "./resourceRepository";
 import { specByPath } from "./resources";
@@ -125,9 +126,11 @@ describe("evaluateOperation — حارس العمليات فوق المنح ال
 const authorizeAs =
   (who: ActorPermissions): Authorize =>
   async (_request, action, operation) => {
-    if (action === "read" || !operation) return;
+    const scope = scopeFromActor("test-user", who.roleNames, who.departmentIds);
+    if (action === "read" || !operation) return scope;
     const verdict = evaluateOperation(who, "test-user", operation);
     if (!verdict.allowed) throw forbidden(verdict.message);
+    return scope;
   };
 
 function req(method: string, body?: unknown): NextRequest {
@@ -138,11 +141,39 @@ function req(method: string, body?: unknown): NextRequest {
   });
 }
 
+/**
+ * عزل الأقسام هنا بمشتق ذاكري (طالب الاختبار في dept-it) حتى يبقى
+ * هذا الملف مركزًا على إنفاذ الصلاحية؛ اشتقاق القسم الحي ومصفوفة
+ * العزل السلبية في departmentIsolation.test.ts. طالب بلا ربط قسم
+ * في التشغيل الحي يُحجب عن غير المدير (رفض مغلق، مرآة SQL العزل).
+ */
+const isolationOptions = {
+  isolationGuard: createIsolationGuard({ audit: () => {} }),
+  resolveDepartments: async (
+    spec: { path: string },
+    rows: readonly { id: string; department_id?: unknown }[],
+  ) =>
+    new Map(
+      rows.map((row) => [
+        row.id,
+        spec.path === "courses"
+          ? { departmentIds: [row.department_id as string] }
+          : { departmentIds: ["dept-it"], mode: "any" as const },
+      ]),
+    ),
+  resolveReference: async () => null,
+};
+
 describe("مسارات الموارد الحية — الرفض قبل التنفيذ", () => {
   it("طالب ينشئ طالبًا: 403 ولا يُكتب شيء في المستودع", async () => {
     const spec = specByPath("students");
     const repository = new InMemoryResourceRepository(spec);
-    const handlers = createResourceHandlers(spec, repository, authorizeAs(STUDENT));
+    const handlers = createResourceHandlers(
+      spec,
+      repository,
+      authorizeAs(STUDENT),
+      isolationOptions,
+    );
     const res = await handlers.collection.POST(
       req("POST", { student_number: "2024001", academic_status: "active" }),
     );
@@ -154,7 +185,12 @@ describe("مسارات الموارد الحية — الرفض قبل التن�
   it("مشرف مخوّل ينشئ ثم يحذف: 201 ثم 204", async () => {
     const spec = specByPath("students");
     const repository = new InMemoryResourceRepository(spec);
-    const handlers = createResourceHandlers(spec, repository, authorizeAs(SUPERVISOR));
+    const handlers = createResourceHandlers(
+      spec,
+      repository,
+      authorizeAs(SUPERVISOR),
+      isolationOptions,
+    );
     const created = await handlers.collection.POST(
       req("POST", { student_number: "2024001", academic_status: "active" }),
     );
@@ -167,7 +203,7 @@ describe("مسارات الموارد الحية — الرفض قبل التن�
     expect(await repository.list()).toHaveLength(0);
   });
 
-  it("مشرف يعدّل مقرر قسم آخر عبر المسار: 403 ويبقى الصف كما هو", async () => {
+  it("مشرف يعدّل مقرر قسم آخر عبر المسار: رفض موحد 404 ويبقى الصف كما هو", async () => {
     const spec = specByPath("courses");
     const repository = new InMemoryResourceRepository(spec);
     const seeded = await repository.insert({
@@ -176,11 +212,17 @@ describe("مسارات الموارد الحية — الرفض قبل التن�
       title: "مقدمة",
       credit_hours: 3,
     });
-    const handlers = createResourceHandlers(spec, repository, authorizeAs(SUPERVISOR));
+    const handlers = createResourceHandlers(
+      spec,
+      repository,
+      authorizeAs(SUPERVISOR),
+      isolationOptions,
+    );
     const res = await handlers.item.PATCH(req("PATCH", { title: "معدّل" }), {
       params: Promise.resolve({ id: seeded.id }),
     });
-    expect(res.status).toBe(403);
+    // عزل الأقسام: الرد كما يرد غير الموجود تمامًا، لا 403 يؤكد الوجود.
+    expect(res.status).toBe(404);
     expect((await repository.getById(seeded.id))?.title).toBe("مقدمة");
   });
 });

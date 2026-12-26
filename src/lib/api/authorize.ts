@@ -3,7 +3,8 @@
  *
  * - المصادقة: رمز Bearer حقيقي يُتحقق منه خادميًا (verifyAuthToken +
  *   قائمة الإلغاء) — نفس نمط لوحة السكرتارية.
- * - القراءة: أي مستخدم مسجل دخوله.
+ * - القراءة: أي مستخدم مسجل دخوله، مقيدة بنطاق قسمه على مستوى
+ *   السجل (departmentIsolation.ts — مهمة «منع الوصول بين الأقسام»).
  * - الكتابة على مورد معروف الوحدة (إنشاء/تعديل/حذف): إنفاذ فعلي
  *   لحارس العمليات (src/lib/permissions/operationGuard.mjs — مهمة
  *   «التحقق من صلاحية العمليات») قبل تنفيذ العملية: صلاحية الدور
@@ -22,6 +23,7 @@ import { isTokenRevoked, verifyAuthToken } from "@/lib/auth/sessionStore";
 import { forbidden, unauthenticated } from "@/lib/errors/app-error";
 import { createOperationGuard } from "@/lib/permissions/operationGuard.mjs";
 import { getAdminClient } from "@/lib/supabase/admin";
+import { scopeFromActor, type ActorScope } from "./departmentIsolation";
 
 export const WRITE_ROLES = ["admin", "head", "supervisor"] as const;
 
@@ -197,33 +199,36 @@ export function evaluateOperation(
   return lastVerdict;
 }
 
+/**
+ * المخوِّل يعيد نطاق أقسام المنفّذ الحي مع كل استدعاء — القراءة
+ * أيضًا، لأن عزل الأقسام على مستوى السجل (departmentIsolation.ts)
+ * يفحص الجلب والقوائم بنطاق user_departments نفسه، لا الكتابة فقط.
+ * تعذّر جلب النطاق رفض مغلق 403 في القراءة والكتابة معًا.
+ */
 export type Authorize = (
   request: NextRequest,
   action: "read" | "write",
   operation?: OperationContext,
-) => Promise<void>;
+) => Promise<ActorScope>;
 
 /** المخوِّل الافتراضي لمسارات الموارد الحية. */
 export const authorizeResource: Authorize = async (request, action, operation) => {
   const userId = requireUserId(request);
-  if (action === "read") return;
-  if (!operation) {
-    let roleNames: string[];
-    try {
-      roleNames = await fetchRoleNames(userId);
-    } catch {
-      throw forbidden("تعذّر التحقق من الدور.");
-    }
-    if (!roleNames.some((role) => (WRITE_ROLES as readonly string[]).includes(role))) {
-      throw forbidden("الإنشاء والتعديل والحذف لمدير النظام ورئيس القسم والمشرف فقط.");
-    }
-    return;
-  }
   let actor: ActorPermissions;
   try {
     actor = await fetchActorPermissions(userId);
   } catch {
-    throw forbidden("تعذّر التحقق من صلاحية العملية.");
+    throw forbidden(
+      action === "read" ? "تعذّر التحقق من نطاق القسم." : "تعذّر التحقق من صلاحية العملية.",
+    );
+  }
+  const scope = scopeFromActor(userId, actor.roleNames, actor.departmentIds);
+  if (action === "read") return scope;
+  if (!operation) {
+    if (!actor.roleNames.some((role) => (WRITE_ROLES as readonly string[]).includes(role))) {
+      throw forbidden("الإنشاء والتعديل والحذف لمدير النظام ورئيس القسم والمشرف فقط.");
+    }
+    return scope;
   }
   const verdict = evaluateOperation(actor, userId, operation);
   if (!verdict.allowed) {
@@ -231,4 +236,5 @@ export const authorizeResource: Authorize = async (request, action, operation) =
       `${verdict.message} (${operation.module ?? "departments"}:${operation.operation} — ${verdict.reason}).`,
     );
   }
+  return scope;
 };

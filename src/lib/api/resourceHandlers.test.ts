@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
+import { scopeFromActor } from "./departmentIsolation";
 import { createResourceHandlers } from "./resourceHandlers";
 import { InMemoryResourceRepository } from "./resourceRepository";
 import { RESOURCE_SPECS, specByPath } from "./resources";
@@ -8,9 +9,10 @@ import { RESOURCE_SPECS, specByPath } from "./resources";
  * اختبارات مهمة «إنشاء API Endpoints»: دورة CRUD كاملة لكل مورد أساسي
  * فوق مستودع ذاكرة، ورفض المدخل الناقص، والمعرف غير الموجود، وشكل
  * الردود الموحد في النجاح والخطأ (معايير قبول المهمة حرفيًا).
- * التخويل هنا مفتوح للاختبار؛ بوابة المصادقة الحية تُختبر وحدها أدناه.
+ * التخويل هنا مدير نظام (نطاق عالمي) للاختبار؛ بوابة المصادقة الحية وعزل
+ * الأقسام يُختبران في authorize.test.ts وdepartmentIsolation.test.ts.
  */
-const allowAll = async () => {};
+const allowAll = async () => scopeFromActor("test-admin", ["admin"], []);
 
 function req(method: string, body?: unknown): NextRequest {
   return new NextRequest("http://localhost/api/test", {
