@@ -17,3 +17,5 @@ BEGIN
       ADD CONSTRAINT course_sections_capacity_positive CHECK (capacity IS NULL OR capacity > 0);
   END IF;
 END $$;
+ALTER TABLE public.student_enrollments
+  DROP CONSTRAINT IF EXISTS student_enrollments_student_id_section_id_key;
