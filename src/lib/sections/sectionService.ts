@@ -94,6 +94,14 @@ export function createSectionService(repo: SectionRepository) {
     const section = await repo.getSection(id);
     if (!section) throw notFound("الشعبة غير موجودة");
     if (section.status === "cancelled") throw conflict("الشعبة الملغاة لا تقبل التعديل");
+    if (patch.capacity !== undefined) {
+      const enrolled = (await repo.listEnrollments(id)).filter(
+        (e) => e.status === "enrolled",
+      ).length;
+      if (patch.capacity < enrolled) {
+        throw conflict("لا يمكن خفض السعة دون عدد المسجلين الحاليين");
+      }
+    }
     await repo.updateSection(id, patch);
     return { ...section, ...patch };
   }
@@ -107,6 +115,19 @@ export function createSectionService(repo: SectionRepository) {
     const enrollments = await repo.listEnrollments(sectionId);
     if (enrollments.some((e) => e.studentId === studentId && e.status === "enrolled")) {
       throw conflict("الطالب مسجل أصلًا في هذه الشعبة");
+    }
+    const sections = await repo.listSections();
+    for (const other of sections) {
+      if (
+        other.id !== sectionId &&
+        other.courseId === section.courseId &&
+        other.termId === section.termId
+      ) {
+        const otherEnrollments = await repo.listEnrollments(other.id);
+        if (otherEnrollments.some((e) => e.studentId === studentId && e.status === "enrolled")) {
+          throw conflict("الطالب مسجل أصلًا في شعبة أخرى لنفس المقرر في هذا الفصل");
+        }
+      }
     }
     const active = enrollments.filter((e) => e.status === "enrolled").length;
     if (section.capacity !== null && active >= section.capacity) {
@@ -153,6 +174,31 @@ export function createSectionService(repo: SectionRepository) {
     return sections.filter((s) => ids.includes(s.id));
   }
 
+  async function remainingSeats(sectionId: string): Promise<number | null> {
+    const section = await repo.getSection(sectionId);
+    if (!section) throw notFound("الشعبة غير موجودة");
+    if (section.capacity === null) return null;
+    const enrolled = (await repo.listEnrollments(sectionId)).filter(
+      (e) => e.status === "enrolled",
+    ).length;
+    return Math.max(0, section.capacity - enrolled);
+  }
+
+  async function listStudentCoursesInTerm(
+    studentId: string,
+    termId: string,
+  ): Promise<CourseSection[]> {
+    const sections = await repo.listSections();
+    const result: CourseSection[] = [];
+    for (const section of sections.filter((s) => s.termId === termId)) {
+      const enrollments = await repo.listEnrollments(section.id);
+      if (enrollments.some((e) => e.studentId === studentId && e.status === "enrolled")) {
+        result.push(section);
+      }
+    }
+    return result;
+  }
+
   async function searchSections(filter: {
     courseId?: string;
     termId?: string;
@@ -175,6 +221,8 @@ export function createSectionService(repo: SectionRepository) {
     assignInstructor,
     listSectionStudents,
     listInstructorSections,
+    remainingSeats,
+    listStudentCoursesInTerm,
     searchSections,
   };
 }

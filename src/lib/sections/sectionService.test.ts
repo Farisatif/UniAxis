@@ -96,4 +96,16 @@ describe("sectionService", () => {
     expect((await svc.searchSections({ courseId: "c1" })).length).toBe(2);
     expect((await svc.searchSections({ status: "active" })).length).toBe(0);
   });
+
+  it("prevents same course in two sections, capacity shrink, and reports seats", async () => {
+    const svc = createSectionService(makeRepo());
+    const a = await svc.createSection(base);
+    const b = await svc.createSection({ ...base, sectionCode: "B" });
+    await svc.enrollStudent(a.id, "s1");
+    await expect(svc.enrollStudent(b.id, "s1")).rejects.toThrow();
+    await svc.enrollStudent(a.id, "s2");
+    await expect(svc.updateSection(a.id, { capacity: 1 })).rejects.toThrow();
+    expect(await svc.remainingSeats(a.id)).toBe(0);
+    expect((await svc.listStudentCoursesInTerm("s1", "t1")).length).toBe(1);
+  });
 });
