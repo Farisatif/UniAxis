@@ -3,9 +3,8 @@
  *
  * يستهلك نقاط /api/students بالغلاف الموحد المعتمد في المشروع
  * ({ success, code, message, data, meta } / خطأ بتفاصيل الحقول).
- * الشاشة تعمل حاليًا فوق مخزن محلي ببيانات تجريبية موسومة حتى تُدمج
- * نقاط API (مهمة «إنشاء API Endpoints») ونقاط تسجيل الشعب؛ هذا العميل
- * جاهز ومختبَر ليكون مسار الربط الحي دون تغيير الشاشة.
+ * منذ إعادة تقديم 26 ديسمبر 2026 شاشة الطلاب مربوطة حيًا بهذا
+ * العميل (قائمة وإنشاء وتعديل) — لا بيانات تجريبية في الشاشة.
  */
 
 export interface ApiStudent {
@@ -65,9 +64,18 @@ async function request<T>(
   return body.data as T;
 }
 
+export interface ApiUser {
+  id: string;
+  full_name: string;
+  email: string;
+  status?: string;
+}
+
 export function createStudentApi(fetchFn: FetchFn = fetch) {
   return {
     list: (token: string | null) => request<ApiStudent[]>(fetchFn, "/api/students", token),
+    /** حسابات المستخدمين لربط الطالب باسمه وبريده عبر user_id. */
+    listUsers: (token: string | null) => request<ApiUser[]>(fetchFn, "/api/users", token),
     create: (
       token: string | null,
       input: { student_number: string; academic_status?: string; user_id?: string },
