@@ -19,3 +19,5 @@ BEGIN
 END $$;
 ALTER TABLE public.student_enrollments
   DROP CONSTRAINT IF EXISTS student_enrollments_student_id_section_id_key;
+ALTER TABLE public.student_enrollments
+  DROP CONSTRAINT IF EXISTS uq_student_enrollments_student_section;
