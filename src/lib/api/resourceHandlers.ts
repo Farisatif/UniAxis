@@ -22,7 +22,12 @@ import {
   successResponse,
   withErrorHandler,
 } from "@/lib/errors/error-handler";
-import { authorizeResource, type Authorize } from "./authorize";
+import {
+  authorizeResource,
+  type Authorize,
+  type GuardedOperation,
+  type OperationContext,
+} from "./authorize";
 import type { ResourceRepository } from "./resourceRepository";
 import type { ResourceField, ResourceSpec } from "./resources";
 
@@ -116,6 +121,34 @@ async function readJsonBody(request: NextRequest): Promise<unknown> {
   }
 }
 
+/** وحدة الكتالوج لكل مورد؛ الأقسام خارج الكتالوج (null = admin فقط). */
+const MODULE_BY_PATH: Record<string, string | null> = {
+  departments: null,
+  courses: "courses",
+  sections: "sections",
+  students: "students",
+  users: "users",
+};
+
+function operationContext(
+  spec: ResourceSpec,
+  operation: GuardedOperation,
+  ...departmentIds: unknown[]
+): OperationContext {
+  return {
+    operation,
+    module: MODULE_BY_PATH[spec.path] ?? null,
+    targetDepartmentIds: departmentIds.filter(
+      (value): value is string => typeof value === "string",
+    ),
+  };
+}
+
+const bodyDepartmentId = (body: unknown): unknown =>
+  body !== null && typeof body === "object"
+    ? (body as Record<string, unknown>).department_id
+    : undefined;
+
 export interface ResourceHandlers {
   collection: {
     GET: (request: NextRequest) => Promise<Response>;
@@ -157,8 +190,10 @@ export function createResourceHandlers(
       });
     }),
     POST: wrapCollection(async (request: NextRequest) => {
-      await authorize(request, "write");
-      const values = validateResourceInput(spec, await readJsonBody(request));
+      await authorize(request, "read");
+      const body = await readJsonBody(request);
+      await authorize(request, "write", operationContext(spec, "create", bodyDepartmentId(body)));
+      const values = validateResourceInput(spec, body);
       const created = await repository.insert(values);
       return createdResponse(created);
     }),
@@ -173,26 +208,40 @@ export function createResourceHandlers(
       return successResponse(row);
     }),
     PUT: withErrorHandler(async (request: NextRequest, context: ItemContext) => {
-      await authorize(request, "write");
+      await authorize(request, "read");
       const { id } = await context.params;
-      const values = validateResourceInput(spec, await readJsonBody(request));
+      const body = await readJsonBody(request);
+      const existing = await repository.getById(id);
+      await authorize(
+        request,
+        "write",
+        operationContext(spec, "edit", existing?.department_id, bodyDepartmentId(body)),
+      );
+      const values = validateResourceInput(spec, body);
       const updated = await repository.update(id, values);
       if (!updated) throw notFound(`${spec.label} المطلوب غير موجود.`);
       return successResponse(updated);
     }),
     PATCH: withErrorHandler(async (request: NextRequest, context: ItemContext) => {
-      await authorize(request, "write");
+      await authorize(request, "read");
       const { id } = await context.params;
-      const values = validateResourceInput(spec, await readJsonBody(request), {
-        partial: true,
-      });
+      const body = await readJsonBody(request);
+      const existing = await repository.getById(id);
+      await authorize(
+        request,
+        "write",
+        operationContext(spec, "edit", existing?.department_id, bodyDepartmentId(body)),
+      );
+      const values = validateResourceInput(spec, body, { partial: true });
       const updated = await repository.update(id, values);
       if (!updated) throw notFound(`${spec.label} المطلوب غير موجود.`);
       return successResponse(updated);
     }),
     DELETE: withErrorHandler(async (request: NextRequest, context: ItemContext) => {
-      await authorize(request, "write");
+      await authorize(request, "read");
       const { id } = await context.params;
+      const existing = await repository.getById(id);
+      await authorize(request, "write", operationContext(spec, "delete", existing?.department_id));
       const removed = await repository.remove(id);
       if (!removed) throw notFound(`${spec.label} المطلوب غير موجود.`);
       return noContentResponse();
