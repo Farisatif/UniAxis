@@ -108,4 +108,40 @@ describe("sectionService", () => {
     expect(await svc.remainingSeats(a.id)).toBe(0);
     expect((await svc.listStudentCoursesInTerm("s1", "t1")).length).toBe(1);
   });
+
+  it("enforces eligibility, prerequisites, conflict, course/term status, lock", async () => {
+    const svc = createSectionService(makeRepo());
+    await expect(svc.createSection({ ...base, courseStatus: "suspended" })).rejects.toThrow();
+    await expect(svc.createSection({ ...base, termStatus: "closed" })).rejects.toThrow();
+    const section = await svc.createSection(base);
+    await expect(
+      svc.enrollStudent(section.id, "s1", { studentAcademicStatus: "suspended" }),
+    ).rejects.toThrow();
+    await expect(
+      svc.enrollStudent(section.id, "s1", {
+        studentDepartmentId: "d1",
+        courseDepartmentId: "d2",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      svc.enrollStudent(section.id, "s1", { studentLevel: 1, courseLevel: 3 }),
+    ).rejects.toThrow();
+    await expect(
+      svc.enrollStudent(section.id, "s1", { prerequisitesMet: false }),
+    ).rejects.toThrow();
+    await expect(
+      svc.enrollStudent(section.id, "s1", { conflictingCourseName: "رياضيات" }),
+    ).rejects.toThrow();
+    await svc.enrollStudent(section.id, "s1", { actorId: "admin" });
+    await expect(
+      svc.withdrawStudent(section.id, "s1", { registrationLocked: true }),
+    ).rejects.toThrow();
+    await svc.withdrawStudent(section.id, "s1", {
+      registrationLocked: true,
+      approvalRef: "APR-1",
+      reason: "طلب الطالب",
+      actorId: "admin",
+    });
+    expect((await svc.listSectionStudents(section.id)).length).toBe(0);
+  });
 });

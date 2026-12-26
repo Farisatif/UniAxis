@@ -32,6 +32,22 @@ export interface Enrollment {
   enrolledAt: string;
 }
 
+export interface EnrollmentContext {
+  studentDepartmentId?: string;
+  courseDepartmentId?: string;
+  studentLevel?: number;
+  courseLevel?: number;
+  studentAcademicStatus?: string;
+  prerequisitesMet?: boolean;
+  courseStatus?: string;
+  termStatus?: string;
+  conflictingCourseName?: string;
+  registrationLocked?: boolean;
+  approvalRef?: string;
+  reason?: string;
+  actorId?: string;
+}
+
 export interface SectionRepository {
   listSections(): Promise<CourseSection[]>;
   getSection(id: string): Promise<CourseSection | null>;
@@ -43,6 +59,12 @@ export interface SectionRepository {
   listAssignments(sectionId: string): Promise<Array<{ instructorId: string; status: string }>>;
   insertAssignment(sectionId: string, instructorId: string): Promise<void>;
   listInstructorSections(instructorId: string): Promise<string[]>;
+  insertAudit?(entry: {
+    actorId: string;
+    action: string;
+    entityId: string;
+    reason: string;
+  }): Promise<void>;
 }
 
 function detail(field: string, message: string): ValidationDetail {
@@ -55,7 +77,15 @@ export function createSectionService(repo: SectionRepository) {
     termId: string;
     sectionCode: string;
     capacity?: number;
+    courseStatus?: string;
+    termStatus?: string;
   }): Promise<CourseSection> {
+    if (input.courseStatus && input.courseStatus !== "active") {
+      throw conflict("لا يمكن فتح شعبة لمقرر موقوف أو غير نشط");
+    }
+    if (input.termStatus && ["closed", "archived"].includes(input.termStatus)) {
+      throw conflict("لا يمكن فتح شعبة في فصل مغلق أو مؤرشف");
+    }
     const details: ValidationDetail[] = [];
     if (!input.courseId?.trim()) details.push(detail("courseId", "المقرر مطلوب"));
     if (!input.termId?.trim()) details.push(detail("termId", "الفصل الدراسي مطلوب"));
@@ -106,7 +136,34 @@ export function createSectionService(repo: SectionRepository) {
     return { ...section, ...patch };
   }
 
-  async function enrollStudent(sectionId: string, studentId: string): Promise<Enrollment> {
+  async function enrollStudent(
+    sectionId: string,
+    studentId: string,
+    context: EnrollmentContext = {},
+  ): Promise<Enrollment> {
+    if (context.studentAcademicStatus && context.studentAcademicStatus !== "active") {
+      throw conflict("الطالب غير منتظم أكاديميًا ولا يحق له التسجيل");
+    }
+    if (
+      context.studentDepartmentId &&
+      context.courseDepartmentId &&
+      context.studentDepartmentId !== context.courseDepartmentId
+    ) {
+      throw conflict("الطالب من قسم آخر ولا يحق له التسجيل في هذا المقرر");
+    }
+    if (
+      context.studentLevel !== undefined &&
+      context.courseLevel !== undefined &&
+      context.studentLevel < context.courseLevel
+    ) {
+      throw conflict("مستوى الطالب أقل من مستوى المقرر");
+    }
+    if (context.prerequisitesMet === false) {
+      throw conflict("الطالب لم يستوفِ المتطلبات السابقة للمقرر");
+    }
+    if (context.conflictingCourseName) {
+      throw conflict(`تعارض زمني مع مقرر ${context.conflictingCourseName}`);
+    }
     const section = await repo.getSection(sectionId);
     if (!section) throw notFound("الشعبة غير موجودة");
     if (section.status === "cancelled" || section.status === "closed") {
@@ -141,16 +198,35 @@ export function createSectionService(repo: SectionRepository) {
       enrolledAt: new Date().toISOString(),
     };
     await repo.insertEnrollment(enrollment);
+    await repo.insertAudit?.({
+      actorId: context.actorId ?? "system",
+      action: "enroll",
+      entityId: enrollment.id,
+      reason: context.reason ?? "تسجيل طالب في شعبة",
+    });
     return enrollment;
   }
 
-  async function withdrawStudent(sectionId: string, studentId: string): Promise<void> {
+  async function withdrawStudent(
+    sectionId: string,
+    studentId: string,
+    context: EnrollmentContext = {},
+  ): Promise<void> {
+    if (context.registrationLocked && !context.approvalRef) {
+      throw conflict("لا يمكن الإلغاء بعد قفل التسجيل إلا باعتماد موثق");
+    }
     const enrollments = await repo.listEnrollments(sectionId);
     const enrollment = enrollments.find(
       (e) => e.studentId === studentId && e.status === "enrolled",
     );
     if (!enrollment) throw notFound("لا يوجد تسجيل نشط لهذا الطالب في الشعبة");
     await repo.updateEnrollment(enrollment.id, "withdrawn");
+    await repo.insertAudit?.({
+      actorId: context.actorId ?? "system",
+      action: "withdraw",
+      entityId: enrollment.id,
+      reason: context.reason ?? "سحب طالب من شعبة",
+    });
   }
 
   async function assignInstructor(sectionId: string, instructorId: string): Promise<void> {
@@ -165,7 +241,9 @@ export function createSectionService(repo: SectionRepository) {
 
   async function listSectionStudents(sectionId: string): Promise<Enrollment[]> {
     const enrollments = await repo.listEnrollments(sectionId);
-    return enrollments.filter((e) => e.status === "enrolled");
+    return enrollments
+      .filter((e) => e.status === "enrolled")
+      .sort((a, b) => a.studentId.localeCompare(b.studentId));
   }
 
   async function listInstructorSections(instructorId: string): Promise<CourseSection[]> {
