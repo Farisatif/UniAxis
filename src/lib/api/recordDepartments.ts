@@ -56,6 +56,33 @@ async function courseDepartments(
   return out;
 }
 
+/** قسم كل شعبة عبر مقررها — مرآة dept_of_section في SQL العزل. */
+async function sectionDepartments(
+  client: SupabaseClient,
+  sectionIds: readonly string[],
+): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (sectionIds.length === 0) return out;
+  const { data, error } = await client
+    .from("course_sections")
+    .select("id,course_id")
+    .in("id", [...sectionIds]);
+  if (error) throw error;
+  const courseIdBySection = new Map<string, string | null>();
+  for (const row of (data ?? []) as Row[]) {
+    const id = stringOf(row.id);
+    if (id) courseIdBySection.set(id, stringOf(row.course_id));
+  }
+  const courseIds = [
+    ...new Set([...courseIdBySection.values()].filter((id) => id !== null)),
+  ] as string[];
+  const byCourse = await courseDepartments(client, courseIds);
+  for (const [sectionId, courseId] of courseIdBySection) {
+    out.set(sectionId, courseId ? (byCourse.get(courseId) ?? null) : null);
+  }
+  return out;
+}
+
 async function userDepartments(
   client: SupabaseClient,
   userIds: readonly string[],
@@ -104,6 +131,21 @@ export function createDepartmentResolver(
         }
         return out;
       }
+      case "registrations": {
+        // قسم التسجيل قسم شعبة مقرره (dept_of_section في SQL) —
+        // تسجيل في شعبة قسم آخر محجوب عن غير المدير كالشعبة نفسها.
+        const sectionIds = [
+          ...new Set(rows.map((row) => stringOf(row.section_id)).filter((id) => id !== null)),
+        ] as string[];
+        const bySection = await sectionDepartments(client(), sectionIds);
+        for (const row of rows) {
+          const sectionId = stringOf(row.section_id);
+          out.set(row.id, {
+            departmentIds: [sectionId ? (bySection.get(sectionId) ?? null) : null],
+          });
+        }
+        return out;
+      }
       case "students":
       case "users": {
         const userIdOf = (row: ResourceRow) =>
@@ -142,6 +184,14 @@ export function createReferenceDepartmentResolver(
       if (!courseId) return null;
       const byCourse = await courseDepartments(client(), [courseId]);
       return { departmentIds: [byCourse.get(courseId) ?? null] };
+    }
+    if (spec.path === "registrations") {
+      // مرجع التسجيل شعبة مقرر قسمها؛ شعبة قسم آخر تُرفض قبل
+      // الكتابة كمرجع غير موجود، كمرجع مقرر الشعبة تمامًا.
+      const sectionId = stringOf(fields.section_id);
+      if (!sectionId) return null;
+      const bySection = await sectionDepartments(client(), [sectionId]);
+      return { departmentIds: [bySection.get(sectionId) ?? null] };
     }
     if (spec.path === "students") {
       const userId = stringOf(fields.user_id);

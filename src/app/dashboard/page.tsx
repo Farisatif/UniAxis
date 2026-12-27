@@ -110,6 +110,19 @@ export default function DashboardPage() {
         </section>
 
         <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <h2 className="text-lg font-semibold text-white mb-3">إدارة التسجيل الأكاديمي</h2>
+          <p className="text-sm text-slate-400">
+            سجل تسجيلات الطلاب في الشعب: بحث وإضافة وتعديل وتحديث حالة وحذف من شاشة التسجيل.
+          </p>
+          <a
+            href="/registrations"
+            className="mt-3 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            فتح إدارة التسجيل الأكاديمي
+          </a>
+        </section>
+
+        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
           <h2 className="text-lg font-semibold text-white mb-3">البيانات الأكاديمية</h2>
           <p className="text-sm text-slate-400">
             الجدول الدراسي والمقررات والحضور تُربط بقاعدة البيانات الحية مع تفعيل RLS في مهمة لوحة
