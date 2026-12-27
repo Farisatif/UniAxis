@@ -170,12 +170,64 @@ export function createSectionAdminService(repo: SectionAdminRepository) {
     await repo.deleteSection(id);
   }
 
+  async function openRegistration(id: string, actorRole: string): Promise<SectionAdmin> {
+    if (!["admin", "supervisor", "head"].includes(actorRole)) {
+      throw forbidden("إدارة الشعب تتطلب صلاحية مسؤول أكاديمي");
+    }
+    const section = await repo.getSection(id);
+    if (!section) throw notFound("الشعبة غير موجودة");
+    await repo.updateSection(id, { status: "active" });
+    return { ...section, status: "active" };
+  }
+
+  async function closeSection(id: string, actorRole: string): Promise<SectionAdmin> {
+    if (!["admin", "supervisor", "head"].includes(actorRole)) {
+      throw forbidden("إدارة الشعب تتطلب صلاحية مسؤول أكاديمي");
+    }
+    const section = await repo.getSection(id);
+    if (!section) throw notFound("الشعبة غير موجودة");
+    await repo.updateSection(id, { status: "closed" });
+    return { ...section, status: "closed" };
+  }
+
+  async function mergeSections(
+    sourceId: string,
+    targetId: string,
+    actorRole: string,
+  ): Promise<{ source: SectionAdmin; target: SectionAdmin }> {
+    if (!["admin", "supervisor", "head"].includes(actorRole)) {
+      throw forbidden("إدارة الشعب تتطلب صلاحية مسؤول أكاديمي");
+    }
+    const source = await repo.getSection(sourceId);
+    const target = await repo.getSection(targetId);
+    if (!source || !target) throw notFound("الشعبة غير موجودة");
+    await repo.updateSection(sourceId, { status: "closed" });
+    return { source: { ...source, status: "closed" }, target };
+  }
+
+  async function vacantSeats(id: string): Promise<number | null> {
+    const section = await repo.getSection(id);
+    if (!section) throw notFound("الشعبة غير موجودة");
+    if (section.capacity === null) return null;
+    const enrolled = await repo.countEnrollments(id);
+    return Math.max(0, section.capacity - enrolled);
+  }
+
   async function listCourseSections(courseId: string): Promise<SectionAdmin[]> {
     const sections = await repo.listSections();
     return sections.filter((s) => s.courseId === courseId);
   }
 
-  return { createSection, updateSection, deleteSection, listCourseSections };
+  return {
+    createSection,
+    updateSection,
+    deleteSection,
+    listCourseSections,
+    openRegistration,
+    closeSection,
+    mergeSections,
+    vacantSeats,
+  };
 }
 
 type Row = Record<string, unknown>;

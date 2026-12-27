@@ -85,4 +85,16 @@ describe("sectionAdminService", () => {
     repo._enroll(section.id, 2);
     await expect(svc.deleteSection(section.id, "admin")).rejects.toThrow();
   });
+
+  it("opens/closes/merges sections and reports vacant seats", async () => {
+    const repo = makeRepo();
+    const svc = createSectionAdminService(repo);
+    const a = await svc.createSection(base, "admin");
+    const b = await svc.createSection({ ...base, sectionCode: "B", roomId: "r2" }, "admin");
+    expect((await svc.openRegistration(a.id, "admin")).status).toBe("active");
+    expect(await svc.vacantSeats(a.id)).toBe(30);
+    const merged = await svc.mergeSections(b.id, a.id, "admin");
+    expect(merged.source.status).toBe("closed");
+    expect((await svc.closeSection(a.id, "admin")).status).toBe("closed");
+  });
 });
