@@ -21,3 +21,6 @@ END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_lectures_section_start_unique
   ON public.lectures (section_id, starts_at)
   WHERE lecture_type = 'regular';
+
+-- حالة «مؤجلة» في نوع حالات المحاضرة
+ALTER TYPE public.lecture_status ADD VALUE IF NOT EXISTS 'postponed';
