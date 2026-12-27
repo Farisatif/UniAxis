@@ -256,6 +256,13 @@ export function createSectionAdminService(repo: SectionAdminRepository) {
     const source = await repo.getSection(sourceId);
     const target = await repo.getSection(targetId);
     if (!source || !target) throw notFound("الشعبة غير موجودة");
+    if (target.capacity !== null) {
+      const targetEnrolled = await repo.countEnrollments(targetId);
+      const sourceEnrolled = await repo.countEnrollments(sourceId);
+      if (targetEnrolled + sourceEnrolled > target.capacity) {
+        throw conflict("سعة الشعبة الهدف لا تستوعب مسجلي الشعبتين معًا");
+      }
+    }
     await repo.updateSection(sourceId, { status: "closed" });
     return { source: { ...source, status: "closed" }, target };
   }
@@ -335,12 +342,54 @@ export function createSectionAdminService(repo: SectionAdminRepository) {
     return { ...enrollment, sectionId: input.toSectionId };
   }
 
+  /** بحث/تصفية الشعب حسب المقرر والفصل والنوع والحالة والدكتور ورمز الشعبة. */
+  async function searchSections(filter: {
+    courseId?: string;
+    termId?: string;
+    sectionType?: string;
+    status?: string;
+    doctorId?: string;
+    query?: string;
+  }): Promise<SectionAdmin[]> {
+    const sections = await repo.listSections();
+    return sections.filter(
+      (s) =>
+        (!filter.courseId || s.courseId === filter.courseId) &&
+        (!filter.termId || s.termId === filter.termId) &&
+        (!filter.sectionType || s.sectionType === filter.sectionType) &&
+        (!filter.status || s.status === filter.status) &&
+        (!filter.doctorId || s.doctorId === filter.doctorId) &&
+        (!filter.query || s.sectionCode.includes(filter.query.trim())),
+    );
+  }
+
+  /** تفاصيل الشعبة المجمّعة: بياناتها وعدد المسجلين والمقاعد الشاغرة. */
+  async function getSectionDetails(id: string): Promise<{
+    section: SectionAdmin;
+    enrolledCount: number;
+    vacantSeats: number | null;
+    enrolled: SectionEnrollment[];
+  }> {
+    const section = await repo.getSection(id);
+    if (!section) throw notFound("الشعبة غير موجودة");
+    const enrolled = await listEnrolledStudents(id);
+    return {
+      section,
+      enrolledCount: enrolled.length,
+      vacantSeats:
+        section.capacity === null ? null : Math.max(0, section.capacity - enrolled.length),
+      enrolled,
+    };
+  }
+
   return {
     createSection,
     updateSection,
     assignDoctor,
     deleteSection,
     listCourseSections,
+    searchSections,
+    getSectionDetails,
     openRegistration,
     closeSection,
     mergeSections,

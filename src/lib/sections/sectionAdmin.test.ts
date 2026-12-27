@@ -205,4 +205,23 @@ describe("sectionAdminService", () => {
     ).rejects.toThrow();
     expect(repo.movements.length).toBe(0);
   });
+
+  it("searches/filters sections, aggregates details, and checks merge capacity", async () => {
+    const repo = makeRepo();
+    const svc = createSectionAdminService(repo);
+    const a = await svc.createSection({ ...base, sectionType: "lab" }, "admin");
+    const b = await svc.createSection(
+      { ...base, sectionCode: "B", roomId: "r2", capacity: 1 },
+      "admin",
+    );
+    repo.enroll("st1", a.id);
+    repo.enroll("st2", a.id);
+    repo.enroll("st3", b.id);
+    expect((await svc.searchSections({ sectionType: "lab" })).length).toBe(1);
+    expect((await svc.searchSections({ termId: "t1", query: "B" })).length).toBe(1);
+    const details = await svc.getSectionDetails(a.id);
+    expect(details.enrolledCount).toBe(2);
+    expect(details.vacantSeats).toBe(28);
+    await expect(svc.mergeSections(a.id, b.id, "admin")).rejects.toThrow();
+  });
 });
