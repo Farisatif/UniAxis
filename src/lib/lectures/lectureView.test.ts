@@ -1,5 +1,6 @@
 ﻿import { describe, expect, it } from "vitest";
 import {
+  canManageLecture,
   filterAndSortLectures,
   isEndedWithoutAttendance,
   validateCancelReason,
@@ -102,5 +103,12 @@ describe("lectureView", () => {
     expect(
       validatePostponeWindow("2026-12-30T08:00:00.000Z", "2026-12-30T09:30:00.000Z", now),
     ).toBeNull();
+  });
+
+  it("يسمح بالإلغاء والتأجيل للأدوار المخوّلة فقط ويمنعهما عن الطالب", () => {
+    expect(canManageLecture("system_admin")).toBe(true);
+    expect(canManageLecture("doctor")).toBe(true);
+    expect(canManageLecture("secretary")).toBe(true);
+    expect(canManageLecture("student")).toBe(false);
   });
 });

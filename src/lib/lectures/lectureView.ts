@@ -1,6 +1,20 @@
 ﻿export type LectureStatus = "scheduled" | "in_progress" | "completed" | "cancelled" | "postponed";
 export type LectureType = "regular" | "extra" | "makeup";
 export type AttendanceStatus = "not_started" | "partial" | "completed";
+export type LectureUserRole =
+  "system_admin" | "department_head" | "department_supervisor" | "secretary" | "doctor" | "student";
+
+export const MANAGE_LECTURE_ROLES: ReadonlySet<LectureUserRole> = new Set([
+  "system_admin",
+  "department_head",
+  "department_supervisor",
+  "secretary",
+  "doctor",
+]);
+
+export function canManageLecture(role: LectureUserRole): boolean {
+  return MANAGE_LECTURE_ROLES.has(role);
+}
 
 export interface LectureItem {
   id: string;

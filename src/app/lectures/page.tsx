@@ -1,16 +1,18 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ATTENDANCE_STATUS_META,
   LECTURE_STATUS_META,
+  canManageLecture,
   filterAndSortLectures,
   isEndedWithoutAttendance,
   validateCancelReason,
   validatePostponeWindow,
   type LectureItem,
   type LectureStatus,
+  type LectureUserRole,
 } from "@/lib/lectures/lectureView";
 
 // بيانات تجريبية معزولة مطابقة لعقد feat/lectures-service إلى حين دمج PR #73 وربط الإنتاج
@@ -100,6 +102,9 @@ function formatTimeRange(startIso: string, endIso: string): string {
 export default function LecturesPage() {
   const today = new Date().toISOString().slice(0, 10);
   const [lectures, setLectures] = useState<LectureItem[]>(INITIAL_MOCK_LECTURES);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [currentRole, setCurrentRole] = useState<LectureUserRole>("student");
+
   const [dateFrom, setDateFrom] = useState<string>(today);
   const [dateTo, setDateTo] = useState<string>(today);
   const [department, setDepartment] = useState<string>("");
@@ -113,6 +118,13 @@ export default function LecturesPage() {
   const [postponeEnd, setPostponeEnd] = useState<string>("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setIsLoading(false), 300);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const canManage = canManageLecture(currentRole);
 
   const departments = useMemo(
     () => Array.from(new Set(lectures.map((l) => l.departmentName))),
@@ -152,8 +164,13 @@ export default function LecturesPage() {
     [lectures, selectedId],
   );
 
+  const handleReload = () => {
+    setIsLoading(true);
+    setTimeout(() => setIsLoading(false), 300);
+  };
+
   const handleCancelLecture = () => {
-    if (!selectedLecture) return;
+    if (!selectedLecture || !canManage) return;
     const err = validateCancelReason(cancelReason);
     if (err) {
       setActionError(err);
@@ -172,7 +189,7 @@ export default function LecturesPage() {
   };
 
   const handlePostponeLecture = () => {
-    if (!selectedLecture) return;
+    if (!selectedLecture || !canManage) return;
     const err = validatePostponeWindow(postponeStart, postponeEnd);
     if (err) {
       setActionError(err);
@@ -206,16 +223,40 @@ export default function LecturesPage() {
             <span className="font-mono text-xs">feat/lectures-service</span>.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setDateFrom("");
-            setDateTo("");
-          }}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          عرض كل التواريخ
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-xs text-slate-600">
+            دور المعاينة:
+            <select
+              value={currentRole}
+              onChange={(e) => setCurrentRole(e.target.value as LectureUserRole)}
+              className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900"
+            >
+              <option value="student">طالب (عرض فقط)</option>
+              <option value="doctor">دكتور</option>
+              <option value="secretary">سكرتارية</option>
+              <option value="department_supervisor">مشرف قسم</option>
+              <option value="department_head">رئيس قسم</option>
+              <option value="system_admin">مدير نظام</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={handleReload}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            إعادة تحميل
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setDateFrom("");
+              setDateTo("");
+            }}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            عرض كل التواريخ
+          </button>
+        </div>
       </header>
 
       {/* الفلاتر */}
@@ -300,9 +341,11 @@ export default function LecturesPage() {
         </label>
       </section>
 
-      {/* الجدول */}
+      {/* الجدول مع حالة التحميل وحالة الفراغ */}
       <section className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        {visibleLectures.length === 0 ? (
+        {isLoading ? (
+          <div className="p-10 text-center text-sm text-slate-500">جارٍ تحميل المحاضرات...</div>
+        ) : visibleLectures.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
             لا توجد محاضرات في النطاق المحدد.
           </div>
@@ -368,7 +411,7 @@ export default function LecturesPage() {
         )}
       </section>
 
-      {/* لوحة التفاصيل والإجراءات */}
+      {/* لوحة التفاصيل والإجراءات بحسب الصلاحية */}
       {selectedLecture && (
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
@@ -409,50 +452,57 @@ export default function LecturesPage() {
             </p>
           )}
 
-          <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-2">
-            <div className="space-y-2 rounded-lg border border-rose-200 bg-rose-50/40 p-3">
-              <h3 className="text-sm font-semibold text-rose-900">إلغاء المحاضرة</h3>
-              <input
-                type="text"
-                placeholder="سبب الإلغاء (إلزامي)..."
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
-              />
-              <button
-                type="button"
-                onClick={handleCancelLecture}
-                className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
-              >
-                تأكيد الإلغاء
-              </button>
-            </div>
-
-            <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/40 p-3">
-              <h3 className="text-sm font-semibold text-amber-900">تأجيل لموعد مستقبلي</h3>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {!canManage ? (
+            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              عرض فقط — إجراءات الإلغاء والتأجيل متاحة للأدوار المخوّلة فقط (مدير النظام، رئيس القسم،
+              مشرف القسم، السكرتارية، الدكتور).
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-2">
+              <div className="space-y-2 rounded-lg border border-rose-200 bg-rose-50/40 p-3">
+                <h3 className="text-sm font-semibold text-rose-900">إلغاء المحاضرة</h3>
                 <input
-                  type="datetime-local"
-                  value={postponeStart}
-                  onChange={(e) => setPostponeStart(e.target.value)}
-                  className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
+                  type="text"
+                  placeholder="سبب الإلغاء (إلزامي)..."
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
                 />
-                <input
-                  type="datetime-local"
-                  value={postponeEnd}
-                  onChange={(e) => setPostponeEnd(e.target.value)}
-                  className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
-                />
+                <button
+                  type="button"
+                  onClick={handleCancelLecture}
+                  className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
+                >
+                  تأكيد الإلغاء
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handlePostponeLecture}
-                className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700"
-              >
-                تأكيد التأجيل
-              </button>
+
+              <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+                <h3 className="text-sm font-semibold text-amber-900">تأجيل لموعد مستقبلي</h3>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="datetime-local"
+                    value={postponeStart}
+                    onChange={(e) => setPostponeStart(e.target.value)}
+                    className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
+                  />
+                  <input
+                    type="datetime-local"
+                    value={postponeEnd}
+                    onChange={(e) => setPostponeEnd(e.target.value)}
+                    className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handlePostponeLecture}
+                  className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700"
+                >
+                  تأكيد التأجيل
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </section>
       )}
     </main>
