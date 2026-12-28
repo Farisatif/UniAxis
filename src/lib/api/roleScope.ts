@@ -13,7 +13,10 @@ export type RoleScopeKind = "global" | "department" | "own_sections" | "self" | 
 
 export const ROLE_SCOPE_MAP: Readonly<Record<string, { kind: RoleScopeKind; sees: string }>> = {
   admin: { kind: "global", sees: "كل الأقسام — الاستثناء العابر الوحيد الموثق" },
-  head: { kind: "department", sees: "طلاب قسمه ودكاترته ومقرراته ومحاضراته وحضوره واختباراته وطلباته" },
+  head: {
+    kind: "department",
+    sees: "طلاب قسمه ودكاترته ومقرراته ومحاضراته وحضوره واختباراته وطلباته",
+  },
   supervisor: { kind: "department", sees: "بيانات قسمه الإشرافية كاملة داخل القسم" },
   secretary: { kind: "department", sees: "بيانات قسمه الإدارية داخل القسم" },
   doctor: { kind: "own_sections", sees: "طلاب مقرراته وشعبها المسندة إليه داخل قسمه فقط" },

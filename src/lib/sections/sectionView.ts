@@ -20,14 +20,20 @@ export interface ApiCourse {
   code?: string;
   name?: string;
 }
-export interface ApiDepartment { id: string; code?: string; name?: string }
+export interface ApiDepartment {
+  id: string;
+  code?: string;
+  name?: string;
+}
 export interface SectionRow extends ApiSection {
   courseLabel: string;
   departmentId: string | null;
   departmentLabel: string;
 }
 export const SECTION_STATUS_LABELS: Record<string, string> = {
-  active: "نشطة", suspended: "موقوفة", completed: "منتهية",
+  active: "نشطة",
+  suspended: "موقوفة",
+  completed: "منتهية",
 };
 export function joinSections(
   sections: readonly ApiSection[],
@@ -50,21 +56,28 @@ export function joinSections(
   });
 }
 export interface SectionFilters {
-  query?: string; departmentId?: string | null; courseId?: string | null;
-  termId?: string | null; status?: string | null;
+  query?: string;
+  departmentId?: string | null;
+  courseId?: string | null;
+  termId?: string | null;
+  status?: string | null;
 }
 export function filterSections(rows: readonly SectionRow[], f: SectionFilters): SectionRow[] {
   const q = (f.query ?? "").trim().toLowerCase();
-  return rows.filter((r) =>
-    (!q || `${r.section_code} ${r.courseLabel} ${r.departmentLabel}`.toLowerCase().includes(q)) &&
-    (!f.departmentId || r.departmentId === f.departmentId) &&
-    (!f.courseId || r.course_id === f.courseId) &&
-    (!f.termId || (r.term_id ?? "") === f.termId) &&
-    (!f.status || (r.status ?? "active") === f.status),
+  return rows.filter(
+    (r) =>
+      (!q || `${r.section_code} ${r.courseLabel} ${r.departmentLabel}`.toLowerCase().includes(q)) &&
+      (!f.departmentId || r.departmentId === f.departmentId) &&
+      (!f.courseId || r.course_id === f.courseId) &&
+      (!f.termId || (r.term_id ?? "") === f.termId) &&
+      (!f.status || (r.status ?? "active") === f.status),
   );
 }
 export type OccupancyLevel = "unknown" | "ok" | "near" | "over";
-export function occupancy(enrolled: number | null | undefined, capacity: number | null | undefined) {
+export function occupancy(
+  enrolled: number | null | undefined,
+  capacity: number | null | undefined,
+) {
   if (capacity == null || capacity <= 0 || enrolled == null) {
     return { level: "unknown" as OccupancyLevel, percent: null, remaining: null };
   }
@@ -78,15 +91,18 @@ export function isDuplicateSection(
   candidate: { course_id: string; term_id?: string | null; section_code: string },
   excludeId?: string,
 ): boolean {
-  return rows.some((r) =>
-    r.id !== excludeId &&
-    r.course_id === candidate.course_id &&
-    (r.term_id ?? "") === (candidate.term_id ?? "") &&
-    norm(r.section_code) === norm(candidate.section_code),
+  return rows.some(
+    (r) =>
+      r.id !== excludeId &&
+      r.course_id === candidate.course_id &&
+      (r.term_id ?? "") === (candidate.term_id ?? "") &&
+      norm(r.section_code) === norm(candidate.section_code),
   );
 }
 export function validateSectionForm(form: {
-  course_id: string; section_code: string; capacity: string;
+  course_id: string;
+  section_code: string;
+  capacity: string;
 }): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!form.course_id) errors.course_id = "اختر المقرر.";
@@ -101,6 +117,8 @@ export function sectionsOverview(rows: readonly SectionRow[]) {
   return {
     total: rows.length,
     active: rows.filter((r) => (r.status ?? "active") === "active").length,
-    nearOrOver: rows.filter((r) => ["near", "over"].includes(occupancy(r.enrolled_count, r.capacity).level)).length,
+    nearOrOver: rows.filter((r) =>
+      ["near", "over"].includes(occupancy(r.enrolled_count, r.capacity).level),
+    ).length,
   };
 }

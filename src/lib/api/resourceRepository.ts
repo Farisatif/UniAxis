@@ -105,10 +105,16 @@ export class SupabaseResourceRepository implements ResourceRepository {
 
   async getById(id: string): Promise<ResourceRow | null> {
     let { data, error } = await this.client()
-      .from(this.spec.table).select(this.columns()).eq("id", id).maybeSingle();
+      .from(this.spec.table)
+      .select(this.columns())
+      .eq("id", id)
+      .maybeSingle();
     if (error && this.hasOptional && isMissingColumn(error)) {
       ({ data, error } = await this.client()
-        .from(this.spec.table).select(this.columns(true)).eq("id", id).maybeSingle());
+        .from(this.spec.table)
+        .select(this.columns(true))
+        .eq("id", id)
+        .maybeSingle());
     }
     if (error) throw mapDbError(this.spec, error);
     return data ? toApiRow(this.spec, data as unknown as Record<string, unknown>) : null;
@@ -116,14 +122,18 @@ export class SupabaseResourceRepository implements ResourceRepository {
 
   async insert(values: Record<string, unknown>): Promise<ResourceRow> {
     let { data, error } = await this.client()
-      .from(this.spec.table).insert(toDbValues(this.spec, values))
-      .select(this.columns()).single();
+      .from(this.spec.table)
+      .insert(toDbValues(this.spec, values))
+      .select(this.columns())
+      .single();
     if (error && this.hasOptional && isMissingColumn(error)) {
       const core = { ...values };
       for (const f of this.spec.fields) if (f.optionalColumn) delete core[f.name];
       ({ data, error } = await this.client()
-        .from(this.spec.table).insert(toDbValues(this.spec, core))
-        .select(this.columns(true)).single());
+        .from(this.spec.table)
+        .insert(toDbValues(this.spec, core))
+        .select(this.columns(true))
+        .single());
     }
     if (error) throw mapDbError(this.spec, error);
     return toApiRow(this.spec, data as unknown as Record<string, unknown>);
@@ -131,14 +141,20 @@ export class SupabaseResourceRepository implements ResourceRepository {
 
   async update(id: string, values: Record<string, unknown>): Promise<ResourceRow | null> {
     let { data, error } = await this.client()
-      .from(this.spec.table).update(toDbValues(this.spec, values))
-      .eq("id", id).select(this.columns()).maybeSingle();
+      .from(this.spec.table)
+      .update(toDbValues(this.spec, values))
+      .eq("id", id)
+      .select(this.columns())
+      .maybeSingle();
     if (error && this.hasOptional && isMissingColumn(error)) {
       const core = { ...values };
       for (const f of this.spec.fields) if (f.optionalColumn) delete core[f.name];
       ({ data, error } = await this.client()
-        .from(this.spec.table).update(toDbValues(this.spec, core))
-        .eq("id", id).select(this.columns(true)).maybeSingle());
+        .from(this.spec.table)
+        .update(toDbValues(this.spec, core))
+        .eq("id", id)
+        .select(this.columns(true))
+        .maybeSingle());
     }
     if (error) throw mapDbError(this.spec, error);
     return data ? toApiRow(this.spec, data as unknown as Record<string, unknown>) : null;

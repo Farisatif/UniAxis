@@ -25,16 +25,31 @@ describe("تقييد البيانات حسب القسم: قرار القراءة
     expect(decideRoleRead({ ...base, resource: "users", row: { id: "u2" } })).toBe(false);
   });
   it("دكتور يرى شعبه المسندة فقط، ورئيس القسم يرى قسمه", () => {
-    expect(decideRoleRead({
-      roleNames: ["doctor"], userId: "d1", resource: "sections",
-      row: { id: "s1" }, ownedSectionIds: ["s1"],
-    })).toBe(true);
-    expect(decideRoleRead({
-      roleNames: ["doctor"], userId: "d1", resource: "sections",
-      row: { id: "s2" }, ownedSectionIds: ["s1"],
-    })).toBe(false);
-    expect(decideRoleRead({
-      roleNames: ["head"], userId: "h1", resource: "sections", row: { id: "s2" },
-    })).toBe(true);
+    expect(
+      decideRoleRead({
+        roleNames: ["doctor"],
+        userId: "d1",
+        resource: "sections",
+        row: { id: "s1" },
+        ownedSectionIds: ["s1"],
+      }),
+    ).toBe(true);
+    expect(
+      decideRoleRead({
+        roleNames: ["doctor"],
+        userId: "d1",
+        resource: "sections",
+        row: { id: "s2" },
+        ownedSectionIds: ["s1"],
+      }),
+    ).toBe(false);
+    expect(
+      decideRoleRead({
+        roleNames: ["head"],
+        userId: "h1",
+        resource: "sections",
+        row: { id: "s2" },
+      }),
+    ).toBe(true);
   });
 });

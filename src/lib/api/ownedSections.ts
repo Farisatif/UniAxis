@@ -9,10 +9,14 @@ export async function resolveOwnedSectionIds(userId: string): Promise<string[]> 
   try {
     const supabase = getAdminClient();
     const instructor = await supabase
-      .from("instructors").select("id").eq("user_id", userId).maybeSingle();
+      .from("instructors")
+      .select("id")
+      .eq("user_id", userId)
+      .maybeSingle();
     if (instructor.error || !instructor.data) return [];
     const assignments = await supabase
-      .from("instructor_assignments").select("section_id")
+      .from("instructor_assignments")
+      .select("section_id")
       .eq("instructor_id", (instructor.data as { id: string }).id);
     if (assignments.error) return [];
     return ((assignments.data ?? []) as { section_id: unknown }[])
