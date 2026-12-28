@@ -100,8 +100,12 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
       { name: "term_id", type: "string", label: "الفصل الدراسي" },
       { name: "section_code", type: "string", required: true, label: "رمز الشعبة" },
       {
-        name: "capacity", type: "number", min: 1, max: 1000,
-        optionalColumn: true, label: "الطاقة الاستيعابية",
+        name: "capacity",
+        type: "number",
+        min: 1,
+        max: 1000,
+        optionalColumn: true,
+        label: "الطاقة الاستيعابية",
       },
       {
         name: "status",

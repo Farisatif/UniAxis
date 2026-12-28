@@ -224,8 +224,11 @@ export function createResourceHandlers(
       spec.path === "sections" ? await resolveOwnedSections(scope.userId) : undefined;
     return rows.filter((row) =>
       decideRoleRead({
-        roleNames: scope.roleNames, userId: scope.userId,
-        resource: spec.path, row, ownedSectionIds,
+        roleNames: scope.roleNames,
+        userId: scope.userId,
+        resource: spec.path,
+        row,
+        ownedSectionIds,
       }),
     );
   }
