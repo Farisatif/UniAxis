@@ -148,6 +148,10 @@ const MODULE_BY_PATH: Record<string, string | null> = {
   departments: null,
   courses: "courses",
   sections: "sections",
+  // التسجيل الأكاديمي (#32) لا وحدة له في كتالوج الصلاحيات المعتمد
+  // (12 وحدة)؛ يُحكم بوحدة الشعب لأنه تسجيل طالب في شعبة وقسمه
+  // يُشتق من شعبة مقررها — لا صلاحيات مخترعة خارج الكتالوج.
+  registrations: "sections",
   students: "students",
   users: "users",
 };
@@ -313,8 +317,28 @@ export function createResourceHandlers(
         ? filterVisible(scope, rows, (row) => departments.get(row.id) ?? { departmentIds: [] })
         : rows;
       const visible = await roleFilter(scope, deptVisible);
-      return successResponse(visible, {
-        pagination: { total: visible.length, page: 1, pageSize: visible.length },
+      // بحث وتصفية اختيارية بمعلمات الاستعلام: مطابقة دقيقة لحقول
+      // التعريف (مثل status/student_id في التسجيلات) وبحث نصي
+      // q عبر قيم الصف — التصفية بعد العزل فلا تُسرّب سجلات محجوبة،
+      // وبلا معلمات يبقى السلوك كما كان.
+      const params = request.nextUrl.searchParams;
+      const needle = params.get("q")?.trim().toLowerCase();
+      const filtered = visible.filter((row) => {
+        for (const field of spec.fields) {
+          const wanted = params.get(field.name);
+          if (wanted !== null && String(row[field.name] ?? "") !== wanted) return false;
+        }
+        if (needle) {
+          const haystack = [row.id, ...spec.fields.map((f) => row[f.name])]
+            .filter((v): v is string => typeof v === "string")
+            .join(" ")
+            .toLowerCase();
+          if (!haystack.includes(needle)) return false;
+        }
+        return true;
+      });
+      return successResponse(filtered, {
+        pagination: { total: filtered.length, page: 1, pageSize: filtered.length },
       });
     }),
     POST: wrapCollection(async (request: NextRequest) => {

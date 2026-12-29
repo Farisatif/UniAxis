@@ -116,6 +116,25 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
     ],
   },
   {
+    // إدارة التسجيل الأكاديمي (قضية GitHub #32): تسجيل طالب في شعبة
+    // فوق جدول student_enrollments القائم — لا جدول جديد ولا تغيير
+    // مخطط. قيم الحالة من نوع enrollment_status في ملفات supabase/.
+    path: "registrations",
+    table: "student_enrollments",
+    label: "التسجيل",
+    fields: [
+      { name: "student_id", type: "string", required: true, label: "الطالب" },
+      { name: "section_id", type: "string", required: true, label: "الشعبة" },
+      {
+        name: "status",
+        type: "enum",
+        values: ["enrolled", "withdrawn", "completed", "cancelled"],
+        label: "حالة التسجيل",
+      },
+      { name: "enrolled_at", type: "string", label: "تاريخ التسجيل" },
+    ],
+  },
+  {
     path: "students",
     table: "students",
     label: "الطالب",
