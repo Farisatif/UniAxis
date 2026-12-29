@@ -55,6 +55,8 @@ export function decideRoleRead(input: {
   if (isStudentOnly) {
     if (resource === "students") return row.user_id === userId;
     if (resource === "users") return row.id === userId;
+    // اختبارات شعب الطالب المسجل فيها فقط (ownedSectionIds خادميًا).
+    if (resource === "exams") return (input.ownedSectionIds ?? []).includes(String(row.section_id));
     return false;
   }
   const isDoctorOnly =
@@ -62,6 +64,9 @@ export function decideRoleRead(input: {
     !roleNames.some((r) => ["head", "supervisor", "secretary"].includes(r));
   if (isDoctorOnly && resource === "sections") {
     return (input.ownedSectionIds ?? []).includes(String(row.id));
+  }
+  if (isDoctorOnly && resource === "exams") {
+    return (input.ownedSectionIds ?? []).includes(String(row.section_id));
   }
   return true;
 }

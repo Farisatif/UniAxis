@@ -34,6 +34,13 @@ const VALID_INPUT: Record<string, Record<string, unknown>> = {
     status: "active",
   },
   sections: { course_id: "course-1", term_id: "term-1", section_code: "105", status: "active" },
+  exams: {
+    section_id: "section-1",
+    exam_type: "midterm",
+    starts_at: "2026-12-31T10:00:00+03:00",
+    ends_at: "2026-12-31T12:00:00+03:00",
+    status: "scheduled",
+  },
   students: { user_id: "user-1", student_number: "2024001", academic_status: "active" },
   users: { full_name: "طالب تجريبي", email: "student@example.edu", status: "active" },
 };

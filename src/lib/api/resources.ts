@@ -43,6 +43,8 @@ export interface ResourceSpec {
   /** اسم المورد بالعربية لرسائل الخطأ. */
   label: string;
   fields: readonly ResourceField[];
+  /** كتابة سجل تدقيق في audit_logs عند الإنشاء/التعديل/الحذف. */
+  auditWrites?: boolean;
 }
 
 export const RESOURCE_SPECS: readonly ResourceSpec[] = [
@@ -113,6 +115,46 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
         values: ["active", "suspended", "completed"],
         label: "حالة الشعبة",
       },
+    ],
+  },
+  {
+    // الاختبارات (مهمة Zeref «الاختبارات»): فوق جدول exams القائم
+    // (id, section_id, exam_type, starts_at, ends_at, status من
+    // supabase/01_test_data_insert.sql). القاعة والدكتور والدرجة
+    // الكلية والتعليمات أعمدة اختيارية بترحيل supabase/22_exams_details.sql
+    // غير المشغّل حيًا بعد؛ المستودع يتراجع بدونها عند غيابها.
+    path: "exams",
+    table: "exams",
+    label: "الاختبار",
+    auditWrites: true,
+    fields: [
+      { name: "section_id", type: "string", required: true, label: "الشعبة" },
+      {
+        name: "exam_type",
+        type: "enum",
+        required: true,
+        values: ["midterm", "final", "quiz"],
+        label: "نوع الاختبار",
+      },
+      { name: "starts_at", type: "string", required: true, label: "وقت البدء" },
+      { name: "ends_at", type: "string", required: true, label: "وقت الانتهاء" },
+      {
+        name: "status",
+        type: "enum",
+        values: ["draft", "scheduled", "completed", "cancelled"],
+        label: "حالة الاختبار",
+      },
+      { name: "room_id", type: "string", optionalColumn: true, label: "القاعة" },
+      { name: "instructor_id", type: "string", optionalColumn: true, label: "الدكتور" },
+      {
+        name: "total_score",
+        type: "number",
+        min: 1,
+        max: 1000,
+        optionalColumn: true,
+        label: "الدرجة الكلية",
+      },
+      { name: "instructions", type: "string", optionalColumn: true, label: "التعليمات" },
     ],
   },
   {

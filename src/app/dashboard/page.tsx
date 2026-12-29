@@ -117,6 +117,13 @@ export default function DashboardPage() {
           </p>
         </section>
 
+        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <h2 className="text-lg font-semibold text-white mb-3">الاختبارات</h2>
+          <a href="/exams" className="text-blue-400 underline">
+            جدولة الاختبارات وكشف تعارضاتها
+          </a>
+        </section>
+
         <OfflineOperationsPanel />
       </div>
     </main>
