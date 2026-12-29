@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createInMemoryRoomRepository, createRoomService, type Actor } from "./roomService";
+import {
+  createInMemoryRoomRepository,
+  createRoomService,
+  parseEquipment,
+  roomStatusFromDb,
+  roomStatusToDb,
+  type Actor,
+} from "./roomService";
 
 const admin: Actor = { id: "admin-1", role: "admin" };
 const doctor: Actor = { id: "doctor-1", role: "doctor" };
@@ -10,7 +17,7 @@ const base = {
   roomType: "classroom" as const,
   building: "المبنى الرئيسي",
   floor: 2,
-  equipment: ["projector"],
+  equipment: "projector",
 };
 
 describe("roomService", () => {
@@ -84,7 +91,7 @@ describe("roomService", () => {
           roomType: "classroom",
           building: null,
           floor: null,
-          equipment: [],
+          equipment: null,
           status: "available",
         },
       ],
@@ -107,7 +114,7 @@ describe("roomService", () => {
           roomType: "classroom",
           building: "A",
           floor: 1,
-          equipment: [],
+          equipment: null,
           status: "available",
         },
       ],
@@ -147,7 +154,7 @@ describe("roomService", () => {
           roomType: "classroom",
           building: "A",
           floor: 1,
-          equipment: [],
+          equipment: null,
           status: "available",
         },
       ],
@@ -162,5 +169,14 @@ describe("roomService", () => {
     const service = createRoomService(createInMemoryRoomRepository());
     await expect(service.createRoom(doctor, base)).rejects.toThrow(/مقصورة/);
     expect(await service.listRooms()).toEqual([]);
+  });
+});
+
+describe("parseEquipment", () => {
+  it("equipment is text, matching the live database column", () => {
+    expect(parseEquipment("projector")).toEqual("projector");
+    expect(parseEquipment(["projector", "board"])).toEqual("projector، board");
+    expect(parseEquipment(null)).toEqual(null);
+    expect(parseEquipment("")).toEqual(null);
   });
 });

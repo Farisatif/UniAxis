@@ -2,7 +2,20 @@ ALTER TABLE public.rooms
   ADD COLUMN IF NOT EXISTS code text,
   ADD COLUMN IF NOT EXISTS building text,
   ADD COLUMN IF NOT EXISTS floor integer,
-  ADD COLUMN IF NOT EXISTS equipment jsonb NOT NULL DEFAULT '[]'::jsonb;
+  ADD COLUMN IF NOT EXISTS equipment text;
+
+-- توحيد نوع equipment مع القاعدة الحية: العمود في بيئة
+-- الفريق من نوع text، والخدمة ترسله نصًا. هذا التحويل
+-- الصريح يعيده إلى text إن كان jsonb في بيئة أخرى،
+-- ويعمل كما هو إن كان text أصلًا (قابل لإعادة التشغيل).
+ALTER TABLE public.rooms
+  ALTER COLUMN equipment TYPE text USING (
+    CASE
+      WHEN equipment IS NULL THEN NULL
+      WHEN btrim(equipment::text) IN ('', 'null', '[]') THEN NULL
+      ELSE equipment::text
+    END
+  );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_rooms_code_unique
   ON public.rooms (code) WHERE code IS NOT NULL;

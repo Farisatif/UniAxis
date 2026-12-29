@@ -19,7 +19,7 @@ export interface Room {
   roomType: RoomType;
   building: string | null;
   floor: number | null;
-  equipment: string[];
+  equipment: string | null;
   status: RoomStatus;
 }
 
@@ -30,7 +30,7 @@ export interface RoomInput {
   roomType: RoomType;
   building?: string | null;
   floor?: number | null;
-  equipment?: string[];
+  equipment?: string | null;
   status?: RoomStatus;
 }
 
@@ -143,7 +143,7 @@ export function createRoomService(repo: RoomRepository) {
         roomType: input.roomType,
         building: input.building ?? null,
         floor: input.floor ?? null,
-        equipment: input.equipment ?? [],
+        equipment: input.equipment ?? null,
         status: input.status ?? "available",
       };
       await repo.insertRoom(room);
@@ -314,6 +314,17 @@ export function createInMemoryRoomRepository(
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
+/**
+ * equipment عمود text في القاعدة الحية، والخدمة ترسله
+ * نصًا كما هو؛ توحيد النوع بين الكود والترحيل والقاعدة.
+ */
+export function parseEquipment(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (Array.isArray(value)) return value.map(String).join("، ");
+  const text = String(value).trim();
+  return text ? text : null;
+}
+
 export function createSupabaseRoomRepository(): RoomRepository {
   const db = getAdminClient();
   if (!db) throw new Error("عميل قاعدة البيانات غير متاح");
@@ -325,10 +336,8 @@ export function createSupabaseRoomRepository(): RoomRepository {
     roomType: r.room_type === "lab" ? "lab" : "classroom",
     building: str(r.building),
     floor: r.floor === null || r.floor === undefined ? null : Number(r.floor),
-    equipment: Array.isArray(r.equipment) ? r.equipment.map(String) : [],
-    status: (["available", "maintenance", "inactive"].includes(String(r.status))
-      ? String(r.status)
-      : "available") as RoomStatus,
+    equipment: parseEquipment(r.equipment),
+    status: roomStatusFromDb(r.status),
   });
   const roomToRow = (room: Room): Row => ({
     id: room.id,
@@ -339,7 +348,7 @@ export function createSupabaseRoomRepository(): RoomRepository {
     building: room.building,
     floor: room.floor,
     equipment: room.equipment,
-    status: room.status,
+    status: roomStatusToDb(room.status),
   });
   return {
     async listRooms() {

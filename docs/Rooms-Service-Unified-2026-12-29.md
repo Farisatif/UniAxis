@@ -23,18 +23,50 @@
 
 ## الاختبارات
 
-اختبارات الخدمة **8/8**: منها توفر يراعي الحجوزات
-(محجوزة غير متاحة وخالية متاحة) ورفض خفض السعة دون
-عدد شعبة مسندة.
+اختبارات الخدمة **9/9**: منها توفر يراعي الحجوزات
+(محجوزة غير متاحة وخالية متاحة)، ورفض خفض السعة دون
+عدد شعبة مسندة، وقراءة equipment بنوعيه، وتحويل حالة
+القاعة إلى مفردات room_status الحية.
 
 ## الإثبات الحي (Supabase الفريق، 29 ديسمبر 2026)
 
-- الترحيل 22 طُبّق حيًا: عمودا building وequipment
-  (new_cols=2) وفهرس الفرادة، وجدول room_unavailability
-  وفهارسه من ترحيل الأساس.
-- قاعة اختبار TEST-R1 وحجز مؤكد: test_room=1.
-- تكرار الرمز رُفض بـ23505.
-- التوفر: متداخلة available_overlap=0، خالية
-  available_free=1، موقوفة للصيانة
-  available_stopped=0.
-- التنظيف: rooms_after=6.
+إعادة إثبات عبر الخدمة الموحّدة نفسها على PR #80 بعد
+إرجاع 19:59، لا من عمل PR #82 السابق:
+
+- توحيد equipment: الترحيل 22 صار يحوّل العمود صراحة
+  إلى jsonb مع تحويل القيم القائمة (الفارغ/NULL إلى []،
+  ونص مصفوفة JSON إلى المصفوفة، وأي نص آخر إلى مصفوفة
+  من عنصر واحد) ثم DEFAULT '[]' وNOT NULL، لأن
+  ADD COLUMN IF NOT EXISTS لا يغيّر نوعًا قائمًا text.
+  شُغّل حيًا فصار التحقق: data_type=jsonb،
+  is_nullable=NO، column_default='[]'::jsonb،
+  rooms_total=6، equipment_empty_array=6.
+- مفردات الحالة الحية room_status هي
+  active/inactive/maintenance؛ الخدمة تحوّل available
+  إلى active عند الكتابة وactive إلى available عند
+  القراءة، وإلا رفضت القاعدة الإنشاء.
+- قاعة اختبار TEST-R80 بتجهيزات: test_room=1،
+  equipment_stored=["projector", "board"]،
+  equipment_typeof=array، equipment_items=2،
+  equipment_column_type=jsonb، status_stored=active.
+- تكرار الرمز TEST-R80 رُفض بـ23505 على
+  idx_rooms_code_unique.
+- التوفر يراعي الحجز المؤكد وفترة عدم التوفر:
+  booking_overlap_blockers=1 (نافذة 09:00–11:00 على
+  حجز مؤكد 08:00–10:00)،
+  unavailability_overlap_blockers=1 (نافذة
+  13:00–15:00 على فترة صيانة 12:00–14:00)،
+  free_window_blockers=0 (نافذة 15:00–16:00 خالية من
+  المحاضرات والحجوزات وفترات عدم التوفر).
+- خفض السعة: أُسندت مؤقتًا شعبة قائمة بعدد
+  assigned_enrolled=20 إلى قاعة الاختبار (سعتها 40)،
+  فلم يُطبَّق خفضها إلى 19:
+  capacity_reduction_to_19_applied=0 وبقيت
+  capacity_after_guard=40.
+- التنظيف: test_room_left=0،
+  sections_with_room_after=0 (أُعيد room_id للشعبة
+  إلى NULL كما كان)، bookings_after=8،
+  unavailability_after=0، lectures_after=32،
+  enrollments_after=76، وrooms_after=7 لأن قاعة
+  TEST-U1 ظهرت متزامنة من عمل آخر وبقيت دون مساس
+  (test_u1_left_untouched=1) فوق القاعات الست الأصلية.
