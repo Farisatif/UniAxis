@@ -224,6 +224,14 @@ describe("اشتقاق قسم السجل — شعبة عبر مقررها وشخ
     expect(students.get("st-ab")).toEqual({ departmentIds: [DEPT_A, DEPT_B], mode: "any" });
     expect(students.get("st-none")?.departmentIds).toEqual([]);
 
+    // القاعة قسمها department_id مباشرة كالمقرر (مهمة «القاعات والمعامل»).
+    const rooms = await resolve(specByPath("rooms"), [
+      { id: "room-b", department_id: DEPT_B },
+      { id: "room-none", department_id: null },
+    ]);
+    expect(rooms.get("room-b")?.departmentIds).toEqual([DEPT_B]);
+    expect(rooms.get("room-none")?.departmentIds).toEqual([null]);
+
     const reference = createReferenceDepartmentResolver(() => client);
     expect(await reference(specByPath("sections"), { course_id: "course-b" })).toEqual({
       departmentIds: [DEPT_B],

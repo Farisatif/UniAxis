@@ -2,7 +2,7 @@
  * معالجات نقاط نهاية الموارد — مهمة «إنشاء API Endpoints».
  *
  * مصنع معالجات واحد لكل الموارد الأساسية (أقسام/مقررات/شعب/طلاب/
- * مستخدمون): قراءة قائمة وعنصر، إنشاء، تعديل (PUT كامل وPATCH جزئي)،
+ * قاعات/مستخدمون): قراءة قائمة وعنصر، إنشاء، تعديل (PUT كامل وPATCH جزئي)،
  * حذف — بالغلاف الموحد المعتمد في المشروع (مهمة 3.4.3):
  * نجاح { success, code, message, data, meta } وخطأ
  * { success:false, error:{ code, httpStatus, message, details? }, requestId }.
@@ -18,6 +18,7 @@
 import type { NextRequest } from "next/server";
 import {
   badRequest,
+  conflict,
   forbidden,
   notFound,
   validationError,
@@ -49,6 +50,11 @@ import {
   type ReferenceDepartmentResolver,
 } from "./recordDepartments";
 import { resolveOwnedSectionIds } from "./ownedSections";
+import {
+  resourceWriteAuditSink,
+  type ResourceWriteAction,
+  type ResourceWriteAuditSink,
+} from "./resourceAudit";
 import { decideRoleRead } from "./roleScope";
 import type { ResourceRepository, ResourceRow } from "./resourceRepository";
 import type { ResourceField, ResourceSpec } from "./resources";
@@ -151,6 +157,9 @@ const MODULE_BY_PATH: Record<string, string | null> = {
   students: "students",
   exams: "exams",
   "exam-allocations": "exams",
+  // القاعات وحدتها في كتالوج الصلاحيات «halls» (permissionService.mjs).
+  rooms: "halls",
+  "room-bookings": "halls",
   users: "users",
 };
 
@@ -199,39 +208,26 @@ export interface ResourceHandlerOptions {
   resolveReference?: ReferenceDepartmentResolver;
   /** شعب الدكتور المسندة (الافتراضي: الحي من instructor_assignments). */
   resolveOwnedSections?: (userId: string) => Promise<readonly string[]>;
-  /** مصرف تدقيق الكتابات (الافتراضي: audit_logs الحي، أفضل جهد). */
+  /**
+   * حارس قبل الكتابة (تعارض قاعة مثلًا): يعيد رسالة رفض عربية
+   * فتُرفض العملية 409 قبل الحفظ، أو null للسماح.
+   */
+  beforeWrite?: (event: {
+    verb: "created" | "updated";
+    values: Record<string, unknown>;
+    existing: ResourceRow | null;
+  }) => Promise<string | null>;
   /** خطاف بعد كتابة ناجحة (إشعارات مثلًا)؛ أفضل جهد لا يُفشل العملية. */
   afterWrite?: (event: {
     verb: "created" | "updated" | "deleted";
     row: ResourceRow;
     actorId: string;
   }) => Promise<void>;
-  auditWrite?: (event: {
-    actorId: string;
-    action: string;
-    entityType: string;
-    entityId: string;
-  }) => Promise<void>;
-}
-
-async function defaultAuditWrite(event: {
-  actorId: string;
-  action: string;
-  entityType: string;
-  entityId: string;
-}): Promise<void> {
-  const { getAdminClient } = await import("@/lib/supabase/admin");
-  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  await getAdminClient()
-    .from("audit_logs")
-    .insert({
-      actor_id: UUID_RE.test(event.actorId) ? event.actorId : null,
-      action: event.action,
-      entity_type: event.entityType,
-      entity_id: UUID_RE.test(event.entityId) ? event.entityId : null,
-      occurred_at: new Date().toISOString(),
-      result: "success",
-    });
+  /**
+   * مصرف تدقيق الكتابات الناجحة (الافتراضي: الحي في audit_logs).
+   * لا يُستدعى إلا لمورد فعّل auditWrites في تعريفه.
+   */
+  auditWrite?: ResourceWriteAuditSink;
 }
 
 /**
@@ -251,7 +247,41 @@ export function createResourceHandlers(
   const resolveDepartments = options.resolveDepartments ?? resolveRecordDepartments;
   const resolveReference = options.resolveReference ?? resolveReferenceDepartment;
   const resolveOwnedSections = options.resolveOwnedSections ?? resolveOwnedSectionIds;
-  const auditWrite = options.auditWrite ?? defaultAuditWrite;
+  const auditWrite = options.auditWrite ?? resourceWriteAuditSink;
+
+  /**
+   * تدقيق كتابة ناجحة أفضل جهد لمورد فعّل auditWrites (rooms):
+   * فشل كتابة audit_logs لا يغير نتيجة العملية ولا يفتح ولا يغلق
+   * شيئًا — العملية نفسها تمت واجتازت بواباتها قبلها.
+   */
+  async function auditSuccessfulWrite(
+    scope: ActorScope,
+    action: ResourceWriteAction,
+    recordId: string,
+  ): Promise<void> {
+    if (!spec.auditWrites) return;
+    try {
+      await auditWrite({
+        actorId: scope.userId,
+        resource: spec.path,
+        action,
+        recordId,
+        at: new Date().toISOString(),
+      });
+    } catch {
+      // أفضل جهد: يُبتلع هنا فقط، والنتيجة الناجحة تبقى كما هي.
+    }
+  }
+
+  async function beforeWrite(
+    verb: "created" | "updated",
+    values: Record<string, unknown>,
+    existing: ResourceRow | null,
+  ) {
+    if (!options.beforeWrite) return;
+    const rejection = await options.beforeWrite({ verb, values, existing });
+    if (rejection) throw conflict(rejection);
+  }
   async function afterWrite(
     scope: ActorScope,
     verb: "created" | "updated" | "deleted",
@@ -262,19 +292,6 @@ export function createResourceHandlers(
       await options.afterWrite({ verb, row, actorId: scope.userId });
     } catch {
       // الإشعارات أفضل جهد: لا تُفشل كتابة ناجحة أصلًا.
-    }
-  }
-  async function audit(scope: ActorScope, verb: string, entityId: string) {
-    if (!spec.auditWrites) return;
-    try {
-      await auditWrite({
-        actorId: scope.userId,
-        action: `${spec.path}.${verb}`,
-        entityType: spec.path,
-        entityId,
-      });
-    } catch {
-      // التدقيق أفضل جهد: لا يُفشل عملية ناجحة أصلًا.
     }
   }
 
@@ -399,8 +416,9 @@ export function createResourceHandlers(
       await assertReferenceVisible(scope, "create", body);
       await authorize(request, "write", operationContext(spec, "create", bodyDepartmentId(body)));
       const values = validateResourceInput(spec, body);
+      await beforeWrite("created", values, null);
       const created = await repository.insert(values);
-      await audit(scope, "created", created.id);
+      await auditSuccessfulWrite(scope, "created", created.id);
       await afterWrite(scope, "created", created);
       return createdResponse(created);
     }),
@@ -433,9 +451,10 @@ export function createResourceHandlers(
         operationContext(spec, "edit", existing?.department_id, bodyDepartmentId(body)),
       );
       const values = validateResourceInput(spec, body);
+      await beforeWrite("updated", values, existing);
       const updated = await repository.update(id, values);
       if (!updated) throw notFound(`${spec.label} المطلوب غير موجود.`);
-      await audit(scope, "updated", updated.id);
+      await auditSuccessfulWrite(scope, "updated", updated.id);
       await afterWrite(scope, "updated", updated);
       return successResponse(updated);
     }),
@@ -454,9 +473,10 @@ export function createResourceHandlers(
         operationContext(spec, "edit", existing?.department_id, bodyDepartmentId(body)),
       );
       const values = validateResourceInput(spec, body, { partial: true });
+      await beforeWrite("updated", values, existing);
       const updated = await repository.update(id, values);
       if (!updated) throw notFound(`${spec.label} المطلوب غير موجود.`);
-      await audit(scope, "updated", updated.id);
+      await auditSuccessfulWrite(scope, "updated", updated.id);
       await afterWrite(scope, "updated", updated);
       return successResponse(updated);
     }),
@@ -468,7 +488,7 @@ export function createResourceHandlers(
       await authorize(request, "write", operationContext(spec, "delete", existing?.department_id));
       const removed = await repository.remove(id);
       if (!removed) throw notFound(`${spec.label} المطلوب غير موجود.`);
-      await audit(scope, "deleted", id);
+      await auditSuccessfulWrite(scope, "deleted", id);
       if (existing) await afterWrite(scope, "deleted", existing);
       return noContentResponse();
     }),

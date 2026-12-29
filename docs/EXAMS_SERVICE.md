@@ -52,3 +52,16 @@ instructor_id, total_score, instructions`) — لا عمود `exam_type`
 - تنبيه الإدارة بناقص الجدولة: شريط في الشاشة بأسباب كل اختبار
   (بلا قاعة/دكتور/درجة، مسودة، توزيع لا يغطي المشمولين) وإشعار
   `exam_incomplete_schedule` لمديري النظام عند حفظ اختبار ناقص.
+
+## تعارض القاعة مع الحجوزات (إصلاح الإرجاع الثاني)
+
+إنشاء/تعديل الاختبار يفحص قبل الحفظ (`beforeWrite` في
+`resourceHandlers.ts` وحارس `src/lib/rooms/roomConflictServer.ts`)
+التداخل الزمني الصارم في القاعة نفسها ضد `exams.room_id`
+وتوزيعات `exam_room_allocations` وحجوزات `room_bookings`،
+ويرفض 409 برسالة عربية تحدد الطرف ووقته. الحجز اليدوي من
+صفحة القاعات (`/rooms` ← `POST /api/room-bookings`) يخضع
+للفحص نفسه ضد الاختبارات والحجوزات. بنية `room_bookings` من
+ملفات supabase: `id/room_id/lecture_id/starts_at/ends_at/
+status(pending/confirmed/rejected)/created_by`؛ الملغي
+والمرفوض لا يُحدثان تعارضًا، والتجاور ليس تعارضًا.

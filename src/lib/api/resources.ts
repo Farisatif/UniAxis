@@ -43,7 +43,11 @@ export interface ResourceSpec {
   /** اسم المورد بالعربية لرسائل الخطأ. */
   label: string;
   fields: readonly ResourceField[];
-  /** كتابة سجل تدقيق في audit_logs عند الإنشاء/التعديل/الحذف. */
+  /**
+   * تسجيل الكتابات الناجحة (إنشاء/تعديل/حذف) في audit_logs أفضل جهد
+   * (resourceAudit.ts) — فشل التدقيق لا يغير نتيجة العملية. غيابه =
+   * لا تدقيق كتابات، كما في الموارد القائمة.
+   */
   auditWrites?: boolean;
 }
 
@@ -198,6 +202,57 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
         values: ["active", "suspended", "withdrawn", "graduated"],
         label: "الحالة الأكاديمية",
       },
+    ],
+  },
+  {
+    // القاعات والمعامل — مهمة «القاعات والمعامل» (30 ديسمبر 2026).
+    // الجدول الحي public.rooms: id/department_id/code/name/capacity/
+    // room_type/status؛ room_status: active/inactive/maintenance،
+    // وroom_type نص حر (classroom في البذرة) فلا enum يقيّده.
+    path: "rooms",
+    table: "rooms",
+    label: "القاعة",
+    auditWrites: true,
+    fields: [
+      { name: "department_id", type: "string", required: true, label: "القسم" },
+      { name: "code", type: "string", required: true, label: "رمز القاعة" },
+      { name: "name", type: "string", required: true, label: "اسم القاعة" },
+      {
+        name: "capacity",
+        type: "number",
+        min: 1,
+        max: 10000,
+        label: "السعة",
+      },
+      { name: "room_type", type: "string", label: "نوع القاعة" },
+      {
+        name: "status",
+        type: "enum",
+        values: ["active", "inactive", "maintenance"],
+        label: "حالة القاعة",
+      },
+    ],
+  },
+  {
+    // حجوزات القاعات اليدوية — بنية room_bookings من ملفات supabase:
+    // id/room_id/lecture_id/starts_at/ends_at/status/created_by،
+    // والحالة room_booking_status: pending/confirmed/rejected.
+    path: "room-bookings",
+    table: "room_bookings",
+    label: "حجز القاعة",
+    auditWrites: true,
+    fields: [
+      { name: "room_id", type: "string", required: true, label: "القاعة" },
+      { name: "lecture_id", type: "string", label: "المحاضرة" },
+      { name: "starts_at", type: "string", required: true, label: "وقت البداية" },
+      { name: "ends_at", type: "string", required: true, label: "وقت النهاية" },
+      {
+        name: "status",
+        type: "enum",
+        values: ["pending", "confirmed", "rejected"],
+        label: "حالة الحجز",
+      },
+      { name: "created_by", type: "string", label: "منشئ الحجز" },
     ],
   },
   {

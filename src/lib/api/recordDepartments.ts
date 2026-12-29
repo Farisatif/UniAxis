@@ -4,7 +4,7 @@
  * supabase/06_department_isolation.sql لأن مسار API يعمل بعميل
  * service_role المتجاوز لـRLS:
  * - departments: السجل هو القسم نفسه.
- * - courses: department_id مباشر.
+ * - courses/rooms: department_id مباشر.
  * - sections: قسم مقررها (dept_of_section).
  * - students/users: عضوية user_departments (user_in_my_departments)
  *   — تقاطع واحد يكفي، ومن لا عضوية له لا يُعرف قسمه فيُحجب عن
@@ -81,6 +81,24 @@ async function sectionDepartments(
   return out;
 }
 
+async function roomDepartments(
+  client: SupabaseClient,
+  roomIds: readonly string[],
+): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (roomIds.length === 0) return out;
+  const { data, error } = await client
+    .from("rooms")
+    .select("id,department_id")
+    .in("id", [...roomIds]);
+  if (error) throw error;
+  for (const row of (data ?? []) as Row[]) {
+    const id = stringOf(row.id);
+    if (id) out.set(id, stringOf(row.department_id));
+  }
+  return out;
+}
+
 async function userDepartments(
   client: SupabaseClient,
   userIds: readonly string[],
@@ -112,6 +130,7 @@ export function createDepartmentResolver(
         for (const row of rows) out.set(row.id, { departmentIds: [row.id] });
         return out;
       case "courses":
+      case "rooms":
         for (const row of rows) {
           out.set(row.id, { departmentIds: [stringOf(row.department_id)] });
         }
@@ -139,6 +158,19 @@ export function createDepartmentResolver(
           const sectionId = stringOf(row.section_id);
           out.set(row.id, {
             departmentIds: [sectionId ? (bySection.get(sectionId) ?? null) : null],
+          });
+        }
+        return out;
+      }
+      case "room-bookings": {
+        const roomIds = [
+          ...new Set(rows.map((row) => stringOf(row.room_id)).filter((id) => id !== null)),
+        ] as string[];
+        const byRoom = await roomDepartments(client(), roomIds);
+        for (const row of rows) {
+          const roomId = stringOf(row.room_id);
+          out.set(row.id, {
+            departmentIds: [roomId ? (byRoom.get(roomId) ?? null) : null],
           });
         }
         return out;
@@ -188,13 +220,19 @@ export function createReferenceDepartmentResolver(
       const bySection = await sectionDepartments(client(), [sectionId]);
       return { departmentIds: [bySection.get(sectionId) ?? null] };
     }
+    if (spec.path === "room-bookings") {
+      const roomId = stringOf(fields.room_id);
+      if (!roomId) return null;
+      const byRoom = await roomDepartments(client(), [roomId]);
+      return { departmentIds: [byRoom.get(roomId) ?? null] };
+    }
     if (spec.path === "students") {
       const userId = stringOf(fields.user_id);
       if (!userId) return null;
       const byUser = await userDepartments(client(), [userId]);
       return { departmentIds: byUser.get(userId) ?? [], mode: "any" };
     }
-    // courses يحمل department_id في الجسم نفسه ويفحصه حارس
+    // courses/rooms يحملان department_id في الجسم نفسه ويفحصه حارس
     // العمليات (PR #63)؛ departments/users بلا مرجع قسمي في الجسم.
     return null;
   };

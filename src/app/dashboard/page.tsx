@@ -110,6 +110,30 @@ export default function DashboardPage() {
         </section>
 
         <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <h2 className="text-lg font-semibold text-white mb-3">أقسام النظام</h2>
+          <nav className="flex flex-wrap gap-3" aria-label="أقسام النظام">
+            <a
+              href="/rooms"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              القاعات والمعامل
+            </a>
+            <a
+              href="/sections"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              الشعب
+            </a>
+            <a
+              href="/students"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              الطلاب
+            </a>
+          </nav>
+        </section>
+
+        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
           <h2 className="text-lg font-semibold text-white mb-3">البيانات الأكاديمية</h2>
           <p className="text-sm text-slate-400">
             الجدول الدراسي والمقررات والحضور تُربط بقاعدة البيانات الحية مع تفعيل RLS في مهمة لوحة
