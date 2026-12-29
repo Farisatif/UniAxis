@@ -157,8 +157,9 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
   {
     // توزيع اختبار على أكثر من قاعة (بنود 3.3/3.4): جدول ربط
     // exam_room_allocations بترحيل supabase/23_exam_room_allocations.sql
-    // الموثق غير المشغّل حيًا بعد؛ section_id مكرر من شعبة الاختبار
-    // لعزل الأقسام ونطاق الأدوار دون ربط إضافي.
+    // المشغّل حيًا في 2026-12-30؛ section_id مكرر من شعبة الاختبار
+    // لعزل الأقسام ونطاق الأدوار دون ربط إضافي. تجاوز السعة مرفوض
+    // خادميًا بحارس allocationCapacityGuard وقيد CHECK في الترحيل.
     path: "exam-allocations",
     table: "exam_room_allocations",
     label: "توزيع قاعة الاختبار",
