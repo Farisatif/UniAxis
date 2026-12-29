@@ -2,7 +2,7 @@
  * معالجات نقاط نهاية الموارد — مهمة «إنشاء API Endpoints».
  *
  * مصنع معالجات واحد لكل الموارد الأساسية (أقسام/مقررات/شعب/طلاب/
- * مستخدمون): قراءة قائمة وعنصر، إنشاء، تعديل (PUT كامل وPATCH جزئي)،
+ * قاعات/مستخدمون): قراءة قائمة وعنصر، إنشاء، تعديل (PUT كامل وPATCH جزئي)،
  * حذف — بالغلاف الموحد المعتمد في المشروع (مهمة 3.4.3):
  * نجاح { success, code, message, data, meta } وخطأ
  * { success:false, error:{ code, httpStatus, message, details? }, requestId }.
@@ -49,6 +49,11 @@ import {
   type ReferenceDepartmentResolver,
 } from "./recordDepartments";
 import { resolveOwnedSectionIds } from "./ownedSections";
+import {
+  resourceWriteAuditSink,
+  type ResourceWriteAction,
+  type ResourceWriteAuditSink,
+} from "./resourceAudit";
 import { decideRoleRead } from "./roleScope";
 import type { ResourceRepository, ResourceRow } from "./resourceRepository";
 import type { ResourceField, ResourceSpec } from "./resources";
@@ -149,6 +154,8 @@ const MODULE_BY_PATH: Record<string, string | null> = {
   courses: "courses",
   sections: "sections",
   students: "students",
+  // القاعات وحدتها في كتالوج الصلاحيات «halls» (permissionService.mjs).
+  rooms: "halls",
   users: "users",
 };
 
@@ -197,6 +204,11 @@ export interface ResourceHandlerOptions {
   resolveReference?: ReferenceDepartmentResolver;
   /** شعب الدكتور المسندة (الافتراضي: الحي من instructor_assignments). */
   resolveOwnedSections?: (userId: string) => Promise<readonly string[]>;
+  /**
+   * مصرف تدقيق الكتابات الناجحة (الافتراضي: الحي في audit_logs).
+   * لا يُستدعى إلا لمورد فعّل auditWrites في تعريفه.
+   */
+  auditWrite?: ResourceWriteAuditSink;
 }
 
 /**
@@ -216,6 +228,31 @@ export function createResourceHandlers(
   const resolveDepartments = options.resolveDepartments ?? resolveRecordDepartments;
   const resolveReference = options.resolveReference ?? resolveReferenceDepartment;
   const resolveOwnedSections = options.resolveOwnedSections ?? resolveOwnedSectionIds;
+  const auditWrite = options.auditWrite ?? resourceWriteAuditSink;
+
+  /**
+   * تدقيق كتابة ناجحة أفضل جهد لمورد فعّل auditWrites (rooms):
+   * فشل كتابة audit_logs لا يغير نتيجة العملية ولا يفتح ولا يغلق
+   * شيئًا — العملية نفسها تمت واجتازت بواباتها قبلها.
+   */
+  async function auditSuccessfulWrite(
+    scope: ActorScope,
+    action: ResourceWriteAction,
+    recordId: string,
+  ): Promise<void> {
+    if (!spec.auditWrites) return;
+    try {
+      await auditWrite({
+        actorId: scope.userId,
+        resource: spec.path,
+        action,
+        recordId,
+        at: new Date().toISOString(),
+      });
+    } catch {
+      // أفضل جهد: يُبتلع هنا فقط، والنتيجة الناجحة تبقى كما هي.
+    }
+  }
 
   /** النطاق الأدق بحسب الدور فوق عزل القسم (roleScope.ts). */
   async function roleFilter(scope: ActorScope, rows: readonly ResourceRow[]) {
@@ -324,6 +361,7 @@ export function createResourceHandlers(
       await authorize(request, "write", operationContext(spec, "create", bodyDepartmentId(body)));
       const values = validateResourceInput(spec, body);
       const created = await repository.insert(values);
+      await auditSuccessfulWrite(scope, "created", created.id);
       return createdResponse(created);
     }),
   };
@@ -357,6 +395,7 @@ export function createResourceHandlers(
       const values = validateResourceInput(spec, body);
       const updated = await repository.update(id, values);
       if (!updated) throw notFound(`${spec.label} المطلوب غير موجود.`);
+      await auditSuccessfulWrite(scope, "updated", updated.id);
       return successResponse(updated);
     }),
     PATCH: withErrorHandler(async (request: NextRequest, context: ItemContext) => {
@@ -376,6 +415,7 @@ export function createResourceHandlers(
       const values = validateResourceInput(spec, body, { partial: true });
       const updated = await repository.update(id, values);
       if (!updated) throw notFound(`${spec.label} المطلوب غير موجود.`);
+      await auditSuccessfulWrite(scope, "updated", updated.id);
       return successResponse(updated);
     }),
     DELETE: withErrorHandler(async (request: NextRequest, context: ItemContext) => {
@@ -386,6 +426,7 @@ export function createResourceHandlers(
       await authorize(request, "write", operationContext(spec, "delete", existing?.department_id));
       const removed = await repository.remove(id);
       if (!removed) throw notFound(`${spec.label} المطلوب غير موجود.`);
+      await auditSuccessfulWrite(scope, "deleted", id);
       return noContentResponse();
     }),
   };

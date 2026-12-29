@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { scopeFromActor } from "./departmentIsolation";
 import { createResourceHandlers } from "./resourceHandlers";
+import type { ResourceWriteEvent } from "./resourceAudit";
 import { InMemoryResourceRepository } from "./resourceRepository";
 import { RESOURCE_SPECS, specByPath } from "./resources";
 
@@ -13,6 +14,8 @@ import { RESOURCE_SPECS, specByPath } from "./resources";
  * الأقسام يُختبران في authorize.test.ts وdepartmentIsolation.test.ts.
  */
 const allowAll = async () => scopeFromActor("test-admin", ["admin"], []);
+/** تدقيق صامت للاختبارات العامة؛ تدقيق rooms نفسه يُختبر أسفله بمصرف راصد. */
+const noAudit = { auditWrite: async () => {} };
 
 function req(method: string, body?: unknown): NextRequest {
   return new NextRequest("http://localhost/api/test", {
@@ -35,6 +38,14 @@ const VALID_INPUT: Record<string, Record<string, unknown>> = {
   },
   sections: { course_id: "course-1", term_id: "term-1", section_code: "105", status: "active" },
   students: { user_id: "user-1", student_number: "2024001", academic_status: "active" },
+  rooms: {
+    department_id: "dept-1",
+    code: "A-101",
+    name: "قاعة المحاضرات",
+    capacity: 60,
+    room_type: "classroom",
+    status: "active",
+  },
   users: { full_name: "طالب تجريبي", email: "student@example.edu", status: "active" },
 };
 
@@ -42,7 +53,12 @@ describe.each(RESOURCE_SPECS.map((s) => s.path))("مورد %s", (path) => {
   const spec = specByPath(path);
 
   it("دورة كاملة: إنشاء ← قراءة قائمة وعنصر ← تعديل ← حذف ← 404", async () => {
-    const handlers = createResourceHandlers(spec, new InMemoryResourceRepository(spec), allowAll);
+    const handlers = createResourceHandlers(
+      spec,
+      new InMemoryResourceRepository(spec),
+      allowAll,
+      noAudit,
+    );
 
     const created = await handlers.collection.POST(req("POST", VALID_INPUT[path]));
     expect(created.status).toBe(201);
@@ -84,7 +100,12 @@ describe.each(RESOURCE_SPECS.map((s) => s.path))("مورد %s", (path) => {
   });
 
   it("يرفض الطلب الناقص بـ422 وتفاصيل لكل حقل مطلوب", async () => {
-    const handlers = createResourceHandlers(spec, new InMemoryResourceRepository(spec), allowAll);
+    const handlers = createResourceHandlers(
+      spec,
+      new InMemoryResourceRepository(spec),
+      allowAll,
+      noAudit,
+    );
     const res = await handlers.collection.POST(req("POST", {}));
     expect(res.status).toBe(422);
     const body = await res.json();
@@ -100,7 +121,12 @@ describe.each(RESOURCE_SPECS.map((s) => s.path))("مورد %s", (path) => {
   });
 
   it("المعرف غير الموجود في التعديل والحذف يعيد 404", async () => {
-    const handlers = createResourceHandlers(spec, new InMemoryResourceRepository(spec), allowAll);
+    const handlers = createResourceHandlers(
+      spec,
+      new InMemoryResourceRepository(spec),
+      allowAll,
+      noAudit,
+    );
     const put = await handlers.item.PUT(req("PUT", VALID_INPUT[path]), ctx("missing-id"));
     expect(put.status).toBe(404);
     const del = await handlers.item.DELETE(req("DELETE"), ctx("missing-id"));
@@ -135,7 +161,12 @@ describe("التحقق من المدخلات", () => {
 
   it("يسقط الحقول الخارجية ومنها password_hash", async () => {
     const spec = specByPath("users");
-    const handlers = createResourceHandlers(spec, new InMemoryResourceRepository(spec), allowAll);
+    const handlers = createResourceHandlers(
+      spec,
+      new InMemoryResourceRepository(spec),
+      allowAll,
+      noAudit,
+    );
     const res = await handlers.collection.POST(
       req("POST", { ...VALID_INPUT.users, password_hash: "secret", is_admin: true }),
     );
@@ -147,7 +178,12 @@ describe("التحقق من المدخلات", () => {
 
   it("جسم غير JSON يعيد 400 بالغلاف الموحد", async () => {
     const spec = specByPath("departments");
-    const handlers = createResourceHandlers(spec, new InMemoryResourceRepository(spec), allowAll);
+    const handlers = createResourceHandlers(
+      spec,
+      new InMemoryResourceRepository(spec),
+      allowAll,
+      noAudit,
+    );
     const res = await handlers.collection.POST(
       new NextRequest("http://localhost/api/departments", {
         method: "POST",
@@ -167,5 +203,95 @@ describe("بوابة المصادقة الافتراضية", () => {
     const res = await handlers.collection.GET(req("GET"));
     expect(res.status).toBe(401);
     expect((await res.json()).error.code).toBe("UNAUTHENTICATED");
+  });
+});
+
+describe("تدقيق كتابات القاعات (rooms.created/updated/deleted)", () => {
+  it("يسجل الإنشاء والتعديل والحذف الناجحة فقط", async () => {
+    const events: ResourceWriteEvent[] = [];
+    const spec = specByPath("rooms");
+    const handlers = createResourceHandlers(spec, new InMemoryResourceRepository(spec), allowAll, {
+      auditWrite: async (event) => {
+        events.push(event);
+      },
+    });
+
+    const created = await handlers.collection.POST(req("POST", VALID_INPUT.rooms));
+    expect(created.status).toBe(201);
+    const id = (await created.json()).data.id as string;
+
+    const patched = await handlers.item.PATCH(req("PATCH", { capacity: 80 }), ctx(id));
+    expect(patched.status).toBe(200);
+
+    // كتابة فاشلة (حالة خارج enum) لا تُدقَّق.
+    const bad = await handlers.item.PATCH(req("PATCH", { status: "open" }), ctx(id));
+    expect(bad.status).toBe(422);
+
+    const removed = await handlers.item.DELETE(req("DELETE"), ctx(id));
+    expect(removed.status).toBe(204);
+
+    // حذف غير الموجود 404 بلا تدقيق إضافي.
+    const gone = await handlers.item.DELETE(req("DELETE"), ctx(id));
+    expect(gone.status).toBe(404);
+
+    expect(events.map((e) => `${e.resource}.${e.action}`)).toEqual([
+      "rooms.created",
+      "rooms.updated",
+      "rooms.deleted",
+    ]);
+    expect(events.every((e) => e.recordId === id && e.actorId === "test-admin")).toBe(true);
+  });
+
+  it("فشل كتابة التدقيق أفضل جهد: لا يغير نتيجة العملية الناجحة", async () => {
+    const spec = specByPath("rooms");
+    const handlers = createResourceHandlers(spec, new InMemoryResourceRepository(spec), allowAll, {
+      auditWrite: async () => {
+        throw new Error("audit_logs unavailable");
+      },
+    });
+    const created = await handlers.collection.POST(req("POST", VALID_INPUT.rooms));
+    expect(created.status).toBe(201);
+    const id = (await created.json()).data.id as string;
+    expect((await handlers.item.DELETE(req("DELETE"), ctx(id))).status).toBe(204);
+  });
+
+  it("مورد بلا auditWrites (الشعب) لا يستدعي مصرف التدقيق أصلًا", async () => {
+    const events: ResourceWriteEvent[] = [];
+    const spec = specByPath("sections");
+    const handlers = createResourceHandlers(spec, new InMemoryResourceRepository(spec), allowAll, {
+      auditWrite: async (event) => {
+        events.push(event);
+      },
+    });
+    const created = await handlers.collection.POST(req("POST", VALID_INPUT.sections));
+    expect(created.status).toBe(201);
+    expect(events).toEqual([]);
+  });
+
+  it("يرفض حالة قاعة خارج enum وسعة صفرًا أو نصًا", async () => {
+    const spec = specByPath("rooms");
+    const handlers = createResourceHandlers(
+      spec,
+      new InMemoryResourceRepository(spec),
+      allowAll,
+      noAudit,
+    );
+    const badStatus = await handlers.collection.POST(
+      req("POST", { ...VALID_INPUT.rooms, status: "open" }),
+    );
+    expect(badStatus.status).toBe(422);
+    const badCapacity = await handlers.collection.POST(
+      req("POST", { ...VALID_INPUT.rooms, capacity: 0 }),
+    );
+    expect(badCapacity.status).toBe(422);
+    const textCapacity = await handlers.collection.POST(
+      req("POST", { ...VALID_INPUT.rooms, capacity: "60" }),
+    );
+    expect(textCapacity.status).toBe(422);
+    // room_type نص حر: أي قيمة نصية تمر.
+    const freeType = await handlers.collection.POST(
+      req("POST", { ...VALID_INPUT.rooms, room_type: "anatomy_theatre" }),
+    );
+    expect(freeType.status).toBe(201);
   });
 });

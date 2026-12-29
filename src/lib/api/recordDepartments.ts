@@ -4,7 +4,7 @@
  * supabase/06_department_isolation.sql لأن مسار API يعمل بعميل
  * service_role المتجاوز لـRLS:
  * - departments: السجل هو القسم نفسه.
- * - courses: department_id مباشر.
+ * - courses/rooms: department_id مباشر.
  * - sections: قسم مقررها (dept_of_section).
  * - students/users: عضوية user_departments (user_in_my_departments)
  *   — تقاطع واحد يكفي، ومن لا عضوية له لا يُعرف قسمه فيُحجب عن
@@ -87,6 +87,7 @@ export function createDepartmentResolver(
         for (const row of rows) out.set(row.id, { departmentIds: [row.id] });
         return out;
       case "courses":
+      case "rooms":
         for (const row of rows) {
           out.set(row.id, { departmentIds: [stringOf(row.department_id)] });
         }
@@ -149,7 +150,7 @@ export function createReferenceDepartmentResolver(
       const byUser = await userDepartments(client(), [userId]);
       return { departmentIds: byUser.get(userId) ?? [], mode: "any" };
     }
-    // courses يحمل department_id في الجسم نفسه ويفحصه حارس
+    // courses/rooms يحملان department_id في الجسم نفسه ويفحصه حارس
     // العمليات (PR #63)؛ departments/users بلا مرجع قسمي في الجسم.
     return null;
   };

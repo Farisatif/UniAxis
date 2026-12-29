@@ -43,6 +43,12 @@ export interface ResourceSpec {
   /** اسم المورد بالعربية لرسائل الخطأ. */
   label: string;
   fields: readonly ResourceField[];
+  /**
+   * تسجيل الكتابات الناجحة (إنشاء/تعديل/حذف) في audit_logs أفضل جهد
+   * (resourceAudit.ts) — فشل التدقيق لا يغير نتيجة العملية. غيابه =
+   * لا تدقيق كتابات، كما في الموارد القائمة.
+   */
+  auditWrites?: boolean;
 }
 
 export const RESOURCE_SPECS: readonly ResourceSpec[] = [
@@ -132,6 +138,35 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
         type: "enum",
         values: ["active", "suspended", "withdrawn", "graduated"],
         label: "الحالة الأكاديمية",
+      },
+    ],
+  },
+  {
+    // القاعات والمعامل — مهمة «القاعات والمعامل» (30 ديسمبر 2026).
+    // الجدول الحي public.rooms: id/department_id/code/name/capacity/
+    // room_type/status؛ room_status: active/inactive/maintenance،
+    // وroom_type نص حر (classroom في البذرة) فلا enum يقيّده.
+    path: "rooms",
+    table: "rooms",
+    label: "القاعة",
+    auditWrites: true,
+    fields: [
+      { name: "department_id", type: "string", required: true, label: "القسم" },
+      { name: "code", type: "string", required: true, label: "رمز القاعة" },
+      { name: "name", type: "string", required: true, label: "اسم القاعة" },
+      {
+        name: "capacity",
+        type: "number",
+        min: 1,
+        max: 10000,
+        label: "السعة",
+      },
+      { name: "room_type", type: "string", label: "نوع القاعة" },
+      {
+        name: "status",
+        type: "enum",
+        values: ["active", "inactive", "maintenance"],
+        label: "حالة القاعة",
       },
     ],
   },
