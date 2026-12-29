@@ -10,7 +10,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSession } from "@/lib/auth/session";
 import {
+  allocationSummary,
   CONFLICT_LABELS,
+  examsInPeriod,
+  formatCountdown,
+  incompleteExams,
+  includedCounts,
+  nearestExam,
+  validateAllocations,
   EXAM_STATUS_LABELS,
   EXAM_TYPE_LABELS,
   examsOverview,
@@ -19,10 +26,14 @@ import {
   joinExams,
   proposedConflicts,
   validateExamForm,
+  deriveExamType,
+  examTitleWithType,
+  examTypeLabel,
   type ApiCourseRef,
   type ApiExam,
   type ApiSectionRef,
   type ExamForm,
+  type ExamRoomAllocation,
   type ExamRow,
 } from "@/lib/exams/examView";
 
@@ -31,10 +42,17 @@ type LoadState =
   | { kind: "no-session" }
   | { kind: "forbidden" }
   | { kind: "error" }
-  | { kind: "ready"; exams: ApiExam[]; sections: ApiSectionRef[]; courses: ApiCourseRef[] };
+  | {
+      kind: "ready";
+      exams: ApiExam[];
+      sections: ApiSectionRef[];
+      courses: ApiCourseRef[];
+      allocations: ExamRoomAllocation[];
+    };
 
 const EMPTY: ExamForm = {
   section_id: "",
+  title: "",
   exam_type: "midterm",
   starts_at: "",
   ends_at: "",
@@ -69,6 +87,17 @@ export default function ExamsPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [periodFrom, setPeriodFrom] = useState("");
+  const [periodTo, setPeriodTo] = useState("");
+  const [now, setNow] = useState(() => new Date());
+  const [allocExamId, setAllocExamId] = useState("");
+  const [allocRows, setAllocRows] = useState<
+    { room_id: string; room_capacity: string; allocated_students: string }[]
+  >([{ room_id: "", room_capacity: "", allocated_students: "" }]);
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(t);
+  }, []);
 
   const load = useCallback(async () => {
     const session = getSession();
@@ -79,7 +108,12 @@ export default function ExamsPage() {
         api<ApiSectionRef[]>("/api/sections", session.token),
         api<ApiCourseRef[]>("/api/courses", session.token),
       ]);
-      setState({ kind: "ready", exams, sections, courses });
+      // التوزيع أفضل جهد: غياب جدول الترحيل 23 لا يعطّل الجدولة الأساسية.
+      const allocations = await api<ExamRoomAllocation[]>(
+        "/api/exam-allocations",
+        session.token,
+      ).catch(() => [] as ExamRoomAllocation[]);
+      setState({ kind: "ready", exams, sections, courses, allocations });
     } catch (e) {
       const s = (e as { status?: number }).status;
       setState(
@@ -106,6 +140,49 @@ export default function ExamsPage() {
     [rows, query, type, status, onlyConflicts],
   );
   const overview = examsOverview(rows);
+  const allocations = state.kind === "ready" ? state.allocations : [];
+  const enrolledBySection: Record<string, number> = {};
+  if (state.kind === "ready")
+    for (const sec of state.sections)
+      if (sec.capacity != null) enrolledBySection[sec.id] = sec.capacity;
+  const included = includedCounts(rows, enrolledBySection);
+  const nearest = nearestExam(rows, now);
+  const incomplete = incompleteExams(rows, allocations, enrolledBySection);
+  const printRows = examsInPeriod(visible, periodFrom || undefined, periodTo || undefined);
+
+  async function saveAllocations() {
+    const session = getSession();
+    if (!session || state.kind !== "ready") return;
+    const exam = rows.find((r) => r.id === allocExamId);
+    if (!exam) return setMessage("اختر اختبارًا لتوزيع قاعاته أولًا.");
+    const draft: ExamRoomAllocation[] = allocRows
+      .filter((r) => r.room_id.trim())
+      .map((r) => ({
+        exam_id: exam.id,
+        section_id: exam.section_id,
+        room_id: r.room_id.trim(),
+        allocated_students: Number(r.allocated_students),
+        room_capacity: r.room_capacity ? Number(r.room_capacity) : null,
+      }));
+    const errs = validateAllocations(draft, [], enrolledBySection[exam.section_id]);
+    if (errs.length) return setMessage(errs.join(" "));
+    setSaving(true);
+    try {
+      for (const old of allocations.filter((a) => a.exam_id === exam.id && a.id))
+        await api(`/api/exam-allocations/${old.id}`, session.token, { method: "DELETE" });
+      for (const row of draft)
+        await api("/api/exam-allocations", session.token, {
+          method: "POST",
+          body: JSON.stringify(row),
+        });
+      setMessage("حُفظ توزيع القاعات بملخصه.");
+      await load();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "تعذّر حفظ التوزيع.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function save() {
     const session = getSession();
@@ -119,7 +196,7 @@ export default function ExamsPage() {
       const conflicts = proposedConflicts(state.exams, {
         id: editingId ?? "proposed",
         section_id: form.section_id,
-        exam_type: form.exam_type as ApiExam["exam_type"],
+        title: examTitleWithType(form.title, form.exam_type),
         starts_at: new Date(form.starts_at).toISOString(),
         ends_at: new Date(form.ends_at).toISOString(),
         status: form.status as ApiExam["status"],
@@ -139,7 +216,7 @@ export default function ExamsPage() {
     try {
       const payload: Record<string, unknown> = {
         section_id: form.section_id,
-        exam_type: form.exam_type,
+        title: examTitleWithType(form.title, form.exam_type),
         starts_at: new Date(form.starts_at).toISOString(),
         ends_at: new Date(form.ends_at).toISOString(),
         status: form.status,
@@ -214,7 +291,33 @@ export default function ExamsPage() {
 
   return (
     <main className="mx-auto max-w-6xl p-4" dir="rtl">
+      <style>{`@media print { .no-print { display: none !important; } main { max-width: none !important; } }`}</style>
       <h1 className="text-2xl font-bold">الاختبارات</h1>
+      <section className="mt-4 rounded-xl bg-blue-50 p-4">
+        <p className="font-semibold">
+          {nearest
+            ? `أقرب اختبار: ${nearest.row.courseLabel} (${nearest.row.sectionLabel}) — ${formatCountdown(nearest.msUntil)}`
+            : "لا اختبار مجدول قادم."}
+        </p>
+        <p className="mt-1 text-sm text-slate-600">
+          المشمولون: {included.exams} اختبارًا، {included.sections} شعبة، {included.students} طالبًا
+          بحسب سعة الشعب، منها {included.scheduled} مجدولة منشورة.
+        </p>
+      </section>
+      {incomplete.length > 0 && (
+        <section className="no-print mt-4 rounded-xl bg-amber-50 p-4" role="alert">
+          <h2 className="font-semibold text-amber-800">
+            تنبيه الإدارة: {incomplete.length} اختبارًا ناقص الجدولة
+          </h2>
+          <ul className="mt-2 list-disc pr-5 text-sm text-amber-900">
+            {incomplete.map(({ row, reasons }) => (
+              <li key={row.id}>
+                {row.courseLabel} ({row.sectionLabel}): {reasons.join("، ")}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="mt-4 grid grid-cols-3 gap-3">
         {[
           ["كل الاختبارات", overview.total],
@@ -229,7 +332,7 @@ export default function ExamsPage() {
       </section>
 
       <section className="mt-6 rounded-xl bg-white p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-4">
+        <div className="no-print grid gap-3 md:grid-cols-4">
           <input
             className={inputClass}
             type="search"
@@ -273,32 +376,73 @@ export default function ExamsPage() {
             المتعارضة فقط
           </label>
         </div>
+        <div className="no-print mt-4 flex flex-wrap items-end gap-3">
+          <label className="text-sm">
+            طباعة من
+            <input
+              className={inputClass}
+              type="date"
+              value={periodFrom}
+              onChange={(e) => setPeriodFrom(e.target.value)}
+            />
+          </label>
+          <label className="text-sm">
+            إلى
+            <input
+              className={inputClass}
+              type="date"
+              value={periodTo}
+              onChange={(e) => setPeriodTo(e.target.value)}
+            />
+          </label>
+          <button className="rounded-lg border px-4 py-2" onClick={() => window.print()}>
+            طباعة جدول الفترة ({printRows.length})
+          </button>
+        </div>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-right text-slate-500">
                 <th className="p-2">المقرر</th>
                 <th className="p-2">الشعبة</th>
-                <th className="p-2">النوع</th>
+                <th className="p-2">العنوان (النوع)</th>
                 <th className="p-2">الوقت</th>
                 <th className="p-2">المدة</th>
-                <th className="p-2">القاعة</th>
+                <th className="p-2">القاعة / التوزيع</th>
                 <th className="p-2">الدرجة</th>
                 <th className="p-2">الحالة</th>
                 <th className="p-2">إجراءات</th>
               </tr>
             </thead>
             <tbody>
-              {visible.map((row) => (
+              {printRows.map((row) => (
                 <tr key={row.id} className={row.conflicts.length ? "bg-red-50" : ""}>
                   <td className="p-2">{row.courseLabel}</td>
                   <td className="p-2">{row.sectionLabel}</td>
-                  <td className="p-2">{EXAM_TYPE_LABELS[row.exam_type]}</td>
+                  <td className="p-2">
+                    {row.title} ({examTypeLabel(row.title)})
+                  </td>
                   <td className="p-2">{new Date(row.starts_at).toLocaleString("ar")}</td>
                   <td className="p-2">
                     {row.durationMinutes ? `${row.durationMinutes} دقيقة` : "—"}
                   </td>
-                  <td className="p-2">{row.room_id ?? "—"}</td>
+                  <td className="p-2">
+                    {(() => {
+                      const summary = allocationSummary(
+                        row.id,
+                        allocations,
+                        [],
+                        enrolledBySection[row.section_id],
+                      );
+                      return summary.roomCount
+                        ? summary.rooms
+                            .map((r) => `${r.roomLabel}: ${r.allocated}/${r.capacity ?? "؟"}`)
+                            .join("، ") +
+                            ` — المجموع ${summary.totalAllocated} من ${summary.totalCapacity} مقعدًا` +
+                            (summary.uncovered ? `، غير مغطى ${summary.uncovered}` : "")
+                        : (row.room_id ?? "—");
+                    })()}
+                  </td>
                   <td className="p-2">{row.total_score ?? "—"}</td>
                   <td className="p-2">
                     {row.status ? EXAM_STATUS_LABELS[row.status] : "—"}
@@ -315,7 +459,8 @@ export default function ExamsPage() {
                         setEditingId(row.id);
                         setForm({
                           section_id: row.section_id,
-                          exam_type: row.exam_type,
+                          title: row.title,
+                          exam_type: deriveExamType(row.title) ?? "midterm",
                           starts_at: row.starts_at.slice(0, 16),
                           ends_at: row.ends_at.slice(0, 16),
                           status: row.status ?? "scheduled",
@@ -334,7 +479,7 @@ export default function ExamsPage() {
                   </td>
                 </tr>
               ))}
-              {visible.length === 0 && (
+              {printRows.length === 0 && (
                 <tr>
                   <td className="p-4 text-slate-500" colSpan={9}>
                     لا اختبارات مطابقة.
@@ -346,7 +491,83 @@ export default function ExamsPage() {
         </div>
       </section>
 
-      <section className="mt-6 rounded-xl bg-white p-4 shadow-sm">
+      <section className="no-print mt-6 rounded-xl bg-white p-4 shadow-sm">
+        <h2 className="font-semibold">توزيع اختبار على أكثر من قاعة</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          سعة كل قاعة تمنع تجاوزها، والمجموع لا يتجاوز عدد المشمولين بحسب سعة الشعبة.
+        </p>
+        <select
+          className={`${inputClass} mt-3`}
+          aria-label="اختبار التوزيع"
+          value={allocExamId}
+          onChange={(e) => setAllocExamId(e.target.value)}
+        >
+          <option value="">اختر الاختبار</option>
+          {rows.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.courseLabel} — {r.sectionLabel} — {r.title}
+            </option>
+          ))}
+        </select>
+        {allocRows.map((r, i) => (
+          <div key={i} className="mt-3 grid gap-3 md:grid-cols-3">
+            <input
+              className={inputClass}
+              placeholder="معرّف القاعة"
+              aria-label="معرّف القاعة"
+              value={r.room_id}
+              onChange={(e) =>
+                setAllocRows(
+                  allocRows.map((x, j) => (j === i ? { ...x, room_id: e.target.value } : x)),
+                )
+              }
+            />
+            <input
+              className={inputClass}
+              type="number"
+              placeholder="سعة القاعة"
+              aria-label="سعة القاعة"
+              value={r.room_capacity}
+              onChange={(e) =>
+                setAllocRows(
+                  allocRows.map((x, j) => (j === i ? { ...x, room_capacity: e.target.value } : x)),
+                )
+              }
+            />
+            <input
+              className={inputClass}
+              type="number"
+              placeholder="الطلاب المخصصون"
+              aria-label="الطلاب المخصصون"
+              value={r.allocated_students}
+              onChange={(e) =>
+                setAllocRows(
+                  allocRows.map((x, j) =>
+                    j === i ? { ...x, allocated_students: e.target.value } : x,
+                  ),
+                )
+              }
+            />
+          </div>
+        ))}
+        <button
+          className="mt-3 rounded-lg border px-4 py-2"
+          onClick={() =>
+            setAllocRows([...allocRows, { room_id: "", room_capacity: "", allocated_students: "" }])
+          }
+        >
+          إضافة قاعة
+        </button>
+        <button
+          className="mr-2 mt-3 rounded-lg bg-blue-600 px-4 py-2 text-white disabled:opacity-50"
+          disabled={saving}
+          onClick={() => void saveAllocations()}
+        >
+          حفظ التوزيع
+        </button>
+      </section>
+
+      <section className="no-print mt-6 rounded-xl bg-white p-4 shadow-sm">
         <h2 className="font-semibold">{editingId ? "تعديل اختبار" : "إضافة اختبار"}</h2>
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           {field(
@@ -362,7 +583,17 @@ export default function ExamsPage() {
             </select>,
           )}
           {field(
-            "النوع",
+            "عنوان الاختبار",
+            "title",
+            <input
+              className={inputClass}
+              placeholder="مثال: اختبار نصفي — برمجة"
+              value={form.title}
+              onChange={set("title")}
+            />,
+          )}
+          {field(
+            "النوع (يُحفظ ضمن العنوان)",
             "exam_type",
             <select className={inputClass} value={form.exam_type} onChange={set("exam_type")}>
               {Object.entries(EXAM_TYPE_LABELS).map(([v, l]) => (

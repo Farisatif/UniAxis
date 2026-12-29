@@ -36,10 +36,17 @@ const VALID_INPUT: Record<string, Record<string, unknown>> = {
   sections: { course_id: "course-1", term_id: "term-1", section_code: "105", status: "active" },
   exams: {
     section_id: "section-1",
-    exam_type: "midterm",
+    title: "اختبار نصفي",
     starts_at: "2026-12-31T10:00:00+03:00",
     ends_at: "2026-12-31T12:00:00+03:00",
     status: "scheduled",
+  },
+  "exam-allocations": {
+    exam_id: "exam-1",
+    section_id: "section-1",
+    room_id: "room-1",
+    allocated_students: 30,
+    room_capacity: 40,
   },
   students: { user_id: "user-1", student_number: "2024001", academic_status: "active" },
   users: { full_name: "طالب تجريبي", email: "student@example.edu", status: "active" },

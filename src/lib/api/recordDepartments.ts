@@ -129,7 +129,8 @@ export function createDepartmentResolver(
         }
         return out;
       }
-      case "exams": {
+      case "exams":
+      case "exam-allocations": {
         const sectionIds = [
           ...new Set(rows.map((row) => stringOf(row.section_id)).filter((id) => id !== null)),
         ] as string[];
@@ -181,7 +182,7 @@ export function createReferenceDepartmentResolver(
       const byCourse = await courseDepartments(client(), [courseId]);
       return { departmentIds: [byCourse.get(courseId) ?? null] };
     }
-    if (spec.path === "exams") {
+    if (spec.path === "exams" || spec.path === "exam-allocations") {
       const sectionId = stringOf(fields.section_id);
       if (!sectionId) return null;
       const bySection = await sectionDepartments(client(), [sectionId]);

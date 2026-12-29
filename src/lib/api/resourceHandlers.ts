@@ -150,6 +150,7 @@ const MODULE_BY_PATH: Record<string, string | null> = {
   sections: "sections",
   students: "students",
   exams: "exams",
+  "exam-allocations": "exams",
   users: "users",
 };
 
@@ -199,6 +200,12 @@ export interface ResourceHandlerOptions {
   /** شعب الدكتور المسندة (الافتراضي: الحي من instructor_assignments). */
   resolveOwnedSections?: (userId: string) => Promise<readonly string[]>;
   /** مصرف تدقيق الكتابات (الافتراضي: audit_logs الحي، أفضل جهد). */
+  /** خطاف بعد كتابة ناجحة (إشعارات مثلًا)؛ أفضل جهد لا يُفشل العملية. */
+  afterWrite?: (event: {
+    verb: "created" | "updated" | "deleted";
+    row: ResourceRow;
+    actorId: string;
+  }) => Promise<void>;
   auditWrite?: (event: {
     actorId: string;
     action: string;
@@ -245,6 +252,18 @@ export function createResourceHandlers(
   const resolveReference = options.resolveReference ?? resolveReferenceDepartment;
   const resolveOwnedSections = options.resolveOwnedSections ?? resolveOwnedSectionIds;
   const auditWrite = options.auditWrite ?? defaultAuditWrite;
+  async function afterWrite(
+    scope: ActorScope,
+    verb: "created" | "updated" | "deleted",
+    row: ResourceRow,
+  ) {
+    if (!options.afterWrite) return;
+    try {
+      await options.afterWrite({ verb, row, actorId: scope.userId });
+    } catch {
+      // الإشعارات أفضل جهد: لا تُفشل كتابة ناجحة أصلًا.
+    }
+  }
   async function audit(scope: ActorScope, verb: string, entityId: string) {
     if (!spec.auditWrites) return;
     try {
@@ -263,7 +282,7 @@ export function createResourceHandlers(
   async function roleFilter(scope: ActorScope, rows: readonly ResourceRow[]) {
     if (scope.global) return [...rows];
     const ownedSectionIds =
-      spec.path === "sections" || spec.path === "exams"
+      spec.path === "sections" || spec.path === "exams" || spec.path === "exam-allocations"
         ? await resolveOwnedSections(scope.userId)
         : undefined;
     return rows.filter((row) =>
@@ -382,6 +401,7 @@ export function createResourceHandlers(
       const values = validateResourceInput(spec, body);
       const created = await repository.insert(values);
       await audit(scope, "created", created.id);
+      await afterWrite(scope, "created", created);
       return createdResponse(created);
     }),
   };
@@ -416,6 +436,7 @@ export function createResourceHandlers(
       const updated = await repository.update(id, values);
       if (!updated) throw notFound(`${spec.label} المطلوب غير موجود.`);
       await audit(scope, "updated", updated.id);
+      await afterWrite(scope, "updated", updated);
       return successResponse(updated);
     }),
     PATCH: withErrorHandler(async (request: NextRequest, context: ItemContext) => {
@@ -436,6 +457,7 @@ export function createResourceHandlers(
       const updated = await repository.update(id, values);
       if (!updated) throw notFound(`${spec.label} المطلوب غير موجود.`);
       await audit(scope, "updated", updated.id);
+      await afterWrite(scope, "updated", updated);
       return successResponse(updated);
     }),
     DELETE: withErrorHandler(async (request: NextRequest, context: ItemContext) => {
@@ -447,6 +469,7 @@ export function createResourceHandlers(
       const removed = await repository.remove(id);
       if (!removed) throw notFound(`${spec.label} المطلوب غير موجود.`);
       await audit(scope, "deleted", id);
+      if (existing) await afterWrite(scope, "deleted", existing);
       return noContentResponse();
     }),
   };

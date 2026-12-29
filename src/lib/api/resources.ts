@@ -118,24 +118,18 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
     ],
   },
   {
-    // الاختبارات (مهمة Zeref «الاختبارات»): فوق جدول exams القائم
-    // (id, section_id, exam_type, starts_at, ends_at, status من
-    // supabase/01_test_data_insert.sql). القاعة والدكتور والدرجة
-    // الكلية والتعليمات أعمدة اختيارية بترحيل supabase/22_exams_details.sql
-    // غير المشغّل حيًا بعد؛ المستودع يتراجع بدونها عند غيابها.
+    // الاختبارات (مهمة Zeref «الاختبارات»): البنية الحية المؤكدة
+    // 2026-12-30 بعد ترحيل supabase/22_exams_details.sql المشغّل حيًا:
+    // id, section_id, title, starts_at, ends_at, status, room_id,
+    // instructor_id, total_score, instructions — لا عمود exam_type؛
+    // نوع الاختبار يُحفظ ضمن title ويُشتق منه في الواجهة.
     path: "exams",
     table: "exams",
     label: "الاختبار",
     auditWrites: true,
     fields: [
       { name: "section_id", type: "string", required: true, label: "الشعبة" },
-      {
-        name: "exam_type",
-        type: "enum",
-        required: true,
-        values: ["midterm", "final", "quiz"],
-        label: "نوع الاختبار",
-      },
+      { name: "title", type: "string", required: true, label: "عنوان الاختبار" },
       { name: "starts_at", type: "string", required: true, label: "وقت البدء" },
       { name: "ends_at", type: "string", required: true, label: "وقت الانتهاء" },
       {
@@ -144,17 +138,46 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
         values: ["draft", "scheduled", "completed", "cancelled"],
         label: "حالة الاختبار",
       },
-      { name: "room_id", type: "string", optionalColumn: true, label: "القاعة" },
-      { name: "instructor_id", type: "string", optionalColumn: true, label: "الدكتور" },
+      { name: "room_id", type: "string", label: "القاعة" },
+      { name: "instructor_id", type: "string", label: "الدكتور" },
       {
         name: "total_score",
         type: "number",
         min: 1,
         max: 1000,
-        optionalColumn: true,
         label: "الدرجة الكلية",
       },
-      { name: "instructions", type: "string", optionalColumn: true, label: "التعليمات" },
+      { name: "instructions", type: "string", label: "التعليمات" },
+    ],
+  },
+  {
+    // توزيع اختبار على أكثر من قاعة (بنود 3.3/3.4): جدول ربط
+    // exam_room_allocations بترحيل supabase/23_exam_room_allocations.sql
+    // الموثق غير المشغّل حيًا بعد؛ section_id مكرر من شعبة الاختبار
+    // لعزل الأقسام ونطاق الأدوار دون ربط إضافي.
+    path: "exam-allocations",
+    table: "exam_room_allocations",
+    label: "توزيع قاعة الاختبار",
+    auditWrites: true,
+    fields: [
+      { name: "exam_id", type: "string", required: true, label: "الاختبار" },
+      { name: "section_id", type: "string", required: true, label: "الشعبة" },
+      { name: "room_id", type: "string", required: true, label: "القاعة" },
+      {
+        name: "allocated_students",
+        type: "number",
+        required: true,
+        min: 1,
+        max: 10000,
+        label: "الطلاب المخصصون للقاعة",
+      },
+      {
+        name: "room_capacity",
+        type: "number",
+        min: 1,
+        max: 10000,
+        label: "سعة القاعة وقت التوزيع",
+      },
     ],
   },
   {
