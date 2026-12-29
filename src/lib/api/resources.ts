@@ -29,6 +29,8 @@ export interface ResourceField {
   values?: readonly string[];
   min?: number;
   max?: number;
+  /** عمود قد لا يوجد حيًا بعد؛ المستودع يتراجع بدونه عند غيابه. */
+  optionalColumn?: boolean;
   /** رسالة عربية عند غياب الحقل المطلوب أو فساده. */
   label: string;
 }
@@ -97,6 +99,14 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
       { name: "course_id", type: "string", required: true, label: "المقرر" },
       { name: "term_id", type: "string", label: "الفصل الدراسي" },
       { name: "section_code", type: "string", required: true, label: "رمز الشعبة" },
+      {
+        name: "capacity",
+        type: "number",
+        min: 1,
+        max: 1000,
+        optionalColumn: true,
+        label: "الطاقة الاستيعابية",
+      },
       {
         name: "status",
         type: "enum",

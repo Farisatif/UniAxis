@@ -48,6 +48,8 @@ import {
   type DepartmentResolver,
   type ReferenceDepartmentResolver,
 } from "./recordDepartments";
+import { resolveOwnedSectionIds } from "./ownedSections";
+import { decideRoleRead } from "./roleScope";
 import type { ResourceRepository, ResourceRow } from "./resourceRepository";
 import type { ResourceField, ResourceSpec } from "./resources";
 
@@ -197,6 +199,8 @@ export interface ResourceHandlerOptions {
   resolveDepartments?: DepartmentResolver;
   /** اشتقاق قسم مرجع الجسم قبل الكتابة (الافتراضي: الحي). */
   resolveReference?: ReferenceDepartmentResolver;
+  /** شعب الدكتور المسندة (الافتراضي: الحي من instructor_assignments). */
+  resolveOwnedSections?: (userId: string) => Promise<readonly string[]>;
 }
 
 /**
@@ -215,6 +219,23 @@ export function createResourceHandlers(
   const guard = options.isolationGuard ?? departmentIsolationGuard;
   const resolveDepartments = options.resolveDepartments ?? resolveRecordDepartments;
   const resolveReference = options.resolveReference ?? resolveReferenceDepartment;
+  const resolveOwnedSections = options.resolveOwnedSections ?? resolveOwnedSectionIds;
+
+  /** النطاق الأدق بحسب الدور فوق عزل القسم (roleScope.ts). */
+  async function roleFilter(scope: ActorScope, rows: readonly ResourceRow[]) {
+    if (scope.global) return [...rows];
+    const ownedSectionIds =
+      spec.path === "sections" ? await resolveOwnedSections(scope.userId) : undefined;
+    return rows.filter((row) =>
+      decideRoleRead({
+        roleNames: scope.roleNames,
+        userId: scope.userId,
+        resource: spec.path,
+        row,
+        ownedSectionIds,
+      }),
+    );
+  }
 
   /** اشتقاق أقسام صفوف مع تحويل فشل قاعدة البيانات إلى رفض مغلق. */
   async function departmentsOf(rows: readonly ResourceRow[]) {
@@ -292,11 +313,12 @@ export function createResourceHandlers(
       // القائمة داخل أقسام المنفّذ فقط؛ سجل قسم آخر لا يظهر أصلًا
       // ولا يدخل في العدد، فلا يتسرب حتى وجوده أو حجمه.
       const departments = scope.global ? null : await departmentsOf(rows);
-      const visible = departments
+      const deptVisible = departments
         ? filterVisible(scope, rows, (row) => departments.get(row.id) ?? { departmentIds: [] })
         : rows;
+      const visible = await roleFilter(scope, deptVisible);
       // بحث وتصفية اختيارية بمعلمات الاستعلام: مطابقة دقيقة لحقول
-      // التعريف (مثل status/student_id في التسجيلات #32) وبحث نصي
+      // التعريف (مثل status/student_id في التسجيلات) وبحث نصي
       // q عبر قيم الصف — التصفية بعد العزل فلا تُسرّب سجلات محجوبة،
       // وبلا معلمات يبقى السلوك كما كان.
       const params = request.nextUrl.searchParams;
@@ -337,6 +359,9 @@ export function createResourceHandlers(
       const row = await repository.getById(id);
       if (!row) throw notFound(`${spec.label} المطلوب غير موجود.`);
       await assertRecordVisible(scope, "read", row);
+      if ((await roleFilter(scope, [row])).length === 0) {
+        throw notFound(`${spec.label} المطلوب غير موجود.`);
+      }
       return successResponse(row);
     }),
     PUT: withErrorHandler(async (request: NextRequest, context: ItemContext) => {

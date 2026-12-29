@@ -15,7 +15,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError, conflict, validationError } from "@/lib/errors/app-error";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { specColumns, type ResourceSpec } from "./resources";
+import type { ResourceSpec } from "./resources";
 
 export type ResourceRow = Record<string, unknown> & { id: string };
 
@@ -44,6 +44,10 @@ function toDbValues(spec: ResourceSpec, values: Record<string, unknown>): Record
     if (field.name in values) out[field.column ?? field.name] = values[field.name];
   }
   return out;
+}
+
+function isMissingColumn(error: PostgrestLikeError): boolean {
+  return error.code === "42703" || error.code === "PGRST204";
 }
 
 interface PostgrestLikeError {
@@ -79,12 +83,20 @@ export class SupabaseResourceRepository implements ResourceRepository {
     private readonly client: () => SupabaseClient = getAdminClient,
   ) {}
 
-  private get columns(): string {
-    return specColumns(this.spec).join(", ");
+  private columns(coreOnly = false): string {
+    const fields = coreOnly ? this.spec.fields.filter((f) => !f.optionalColumn) : this.spec.fields;
+    return ["id", ...fields.map((f) => f.column ?? f.name)].join(", ");
+  }
+
+  private get hasOptional(): boolean {
+    return this.spec.fields.some((f) => f.optionalColumn);
   }
 
   async list(): Promise<ResourceRow[]> {
-    const { data, error } = await this.client().from(this.spec.table).select(this.columns);
+    let { data, error } = await this.client().from(this.spec.table).select(this.columns());
+    if (error && this.hasOptional && isMissingColumn(error)) {
+      ({ data, error } = await this.client().from(this.spec.table).select(this.columns(true)));
+    }
     if (error) throw mapDbError(this.spec, error);
     return ((data ?? []) as unknown as Record<string, unknown>[]).map((row) =>
       toApiRow(this.spec, row),
@@ -92,32 +104,58 @@ export class SupabaseResourceRepository implements ResourceRepository {
   }
 
   async getById(id: string): Promise<ResourceRow | null> {
-    const { data, error } = await this.client()
+    let { data, error } = await this.client()
       .from(this.spec.table)
-      .select(this.columns)
+      .select(this.columns())
       .eq("id", id)
       .maybeSingle();
+    if (error && this.hasOptional && isMissingColumn(error)) {
+      ({ data, error } = await this.client()
+        .from(this.spec.table)
+        .select(this.columns(true))
+        .eq("id", id)
+        .maybeSingle());
+    }
     if (error) throw mapDbError(this.spec, error);
     return data ? toApiRow(this.spec, data as unknown as Record<string, unknown>) : null;
   }
 
   async insert(values: Record<string, unknown>): Promise<ResourceRow> {
-    const { data, error } = await this.client()
+    let { data, error } = await this.client()
       .from(this.spec.table)
       .insert(toDbValues(this.spec, values))
-      .select(this.columns)
+      .select(this.columns())
       .single();
+    if (error && this.hasOptional && isMissingColumn(error)) {
+      const core = { ...values };
+      for (const f of this.spec.fields) if (f.optionalColumn) delete core[f.name];
+      ({ data, error } = await this.client()
+        .from(this.spec.table)
+        .insert(toDbValues(this.spec, core))
+        .select(this.columns(true))
+        .single());
+    }
     if (error) throw mapDbError(this.spec, error);
     return toApiRow(this.spec, data as unknown as Record<string, unknown>);
   }
 
   async update(id: string, values: Record<string, unknown>): Promise<ResourceRow | null> {
-    const { data, error } = await this.client()
+    let { data, error } = await this.client()
       .from(this.spec.table)
       .update(toDbValues(this.spec, values))
       .eq("id", id)
-      .select(this.columns)
+      .select(this.columns())
       .maybeSingle();
+    if (error && this.hasOptional && isMissingColumn(error)) {
+      const core = { ...values };
+      for (const f of this.spec.fields) if (f.optionalColumn) delete core[f.name];
+      ({ data, error } = await this.client()
+        .from(this.spec.table)
+        .update(toDbValues(this.spec, core))
+        .eq("id", id)
+        .select(this.columns(true))
+        .maybeSingle());
+    }
     if (error) throw mapDbError(this.spec, error);
     return data ? toApiRow(this.spec, data as unknown as Record<string, unknown>) : null;
   }
