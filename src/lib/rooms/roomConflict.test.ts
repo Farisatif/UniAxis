@@ -50,6 +50,52 @@ describe("حارس تعارض القاعة", () => {
     });
     expect(conflicts).toHaveLength(1);
   });
+  it("حجز يدوي واختبار يبدآن 00:00 بنفس القاعة يُرفض بالاتجاهين", () => {
+    const midnightExam = {
+      ...exam,
+      starts_at: "2027-06-20T00:00:00+03:00",
+      ends_at: "2027-06-20T01:00:00+03:00",
+    };
+    const midnightBooking = {
+      ...booking,
+      starts_at: "2027-06-20T00:00:00+03:00",
+      ends_at: "2027-06-20T01:00:00+03:00",
+    };
+    const midnightCandidate = {
+      roomId: "r1",
+      startsAt: "2027-06-20T00:00:00+03:00",
+      endsAt: "2027-06-20T01:00:00+03:00",
+    };
+    // حجز يدوي يبدأ 00:00 ضد اختبار قائم يبدأ 00:00
+    const vsExam = findRoomConflicts(midnightCandidate, {
+      exams: [midnightExam],
+      allocations: [],
+      bookings: [],
+    });
+    expect(vsExam).toHaveLength(1);
+    expect(vsExam[0]?.kind).toBe("exam");
+    expect(roomConflictMessage(vsExam)).toContain("تعارض قاعة");
+    // اختبار يبدأ 00:00 ضد حجز يدوي قائم يبدأ 00:00
+    const vsBooking = findRoomConflicts(midnightCandidate, {
+      exams: [],
+      allocations: [],
+      bookings: [midnightBooking],
+    });
+    expect(vsBooking).toHaveLength(1);
+    expect(vsBooking[0]?.kind).toBe("booking");
+    expect(roomConflictMessage(vsBooking)).toContain("تعارض قاعة");
+    // صيغة UTC المكافئة لبداية 00:00 بتوقيت +03 تُرفض أيضًا
+    expect(
+      findRoomConflicts(
+        {
+          roomId: "r1",
+          startsAt: "2027-06-19T21:00:00.000Z",
+          endsAt: "2027-06-19T22:00:00.000Z",
+        },
+        { exams: [midnightExam], allocations: [], bookings: [midnightBooking] },
+      ),
+    ).toHaveLength(2);
+  });
   it("التجاور والملغي والمرفوض ونفس السجل لا تعارض", () => {
     expect(
       findRoomConflicts(
