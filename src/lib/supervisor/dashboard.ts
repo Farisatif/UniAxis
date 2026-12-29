@@ -25,6 +25,8 @@
  * بيانات أقسام أخرى.
  */
 
+import { deriveExamType } from "@/lib/exams/examView";
+
 export type Row = Record<string, unknown>;
 
 export type SectionState = "ok" | "empty" | "unavailable";
@@ -305,7 +307,7 @@ export function computeSupervisorDashboard(input: SupervisorDashboardInput): Sup
         return {
           id: pickString(row, ["id"]),
           courseName: courseId ? (courseNameById.get(courseId) ?? null) : null,
-          examType: pickString(row, ["exam_type", "type"]),
+          examType: deriveExamType(pickString(row, ["title"])) ?? pickString(row, ["type"]),
           startsAt: pickString(row, ["starts_at", "start_at", "exam_date"]),
         };
       });
