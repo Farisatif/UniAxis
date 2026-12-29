@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { createInMemoryRoomRepository, createRoomService, type Actor } from "./roomService";
+
+const admin: Actor = { id: "admin-1", role: "admin" };
+const doctor: Actor = { id: "doctor-1", role: "doctor" };
+const base = {
+  code: "H8",
+  name: "قاعة 8",
+  capacity: 60,
+  roomType: "classroom" as const,
+  building: "المبنى الرئيسي",
+  floor: 2,
+  equipment: ["projector"],
+};
+
+describe("roomService", () => {
+  it("creates, updates and lists rooms with audit logs", async () => {
+    const repo = createInMemoryRoomRepository();
+    const service = createRoomService(repo);
+    const room = await service.createRoom(admin, base);
+    const updated = await service.updateRoom(admin, room.id, { capacity: 70 });
+    expect(updated.capacity).toBe(70);
+    expect(await service.listRooms()).toHaveLength(1);
+    expect(repo.logs.map((l) => l.action)).toEqual(["room_created", "room_updated"]);
+  });
+
+  it("rejects duplicate codes and invalid capacity", async () => {
+    const service = createRoomService(createInMemoryRoomRepository());
+    await service.createRoom(admin, base);
+    await expect(service.createRoom(admin, base)).rejects.toThrow(/مستخدم/);
+    await expect(service.createRoom(admin, { ...base, code: "H9", capacity: 0 })).rejects.toThrow();
+  });
+
+  it("checks availability against unavailability and assignments", async () => {
+    const repo = createInMemoryRoomRepository();
+    const service = createRoomService(repo);
+    const room = await service.createRoom(admin, base);
+    await service.addUnavailability(admin, room.id, {
+      startsAt: "2026-12-30T08:00:00Z",
+      endsAt: "2026-12-30T10:00:00Z",
+      reason: "صيانة",
+    });
+    expect(
+      (await service.checkAvailability(room.id, "2026-12-30T09:00:00Z", "2026-12-30T11:00:00Z"))
+        .available,
+    ).toBe(false);
+    expect(
+      (await service.checkAvailability(room.id, "2026-12-30T10:00:00Z", "2026-12-30T12:00:00Z"))
+        .available,
+    ).toBe(true);
+    await expect(
+      service.assertAssignable(room.id, "2026-12-30T09:00:00Z", "2026-12-30T10:00:00Z"),
+    ).rejects.toThrow(/غير متاحة/);
+  });
+
+  it("finds available rooms by capacity and type", async () => {
+    const service = createRoomService(createInMemoryRoomRepository());
+    await service.createRoom(admin, base);
+    await service.createRoom(admin, {
+      ...base,
+      code: "LAB2",
+      name: "معمل 2",
+      capacity: 30,
+      roomType: "lab",
+    });
+    const labs = await service.findAvailable({
+      startsAt: "2026-12-30T08:00:00Z",
+      endsAt: "2026-12-30T10:00:00Z",
+      minCapacity: 25,
+      roomType: "lab",
+    });
+    expect(labs.map((r) => r.code)).toEqual(["LAB2"]);
+  });
+
+  it("protects linked rooms from deletion and allows deleting free rooms", async () => {
+    const repo = createInMemoryRoomRepository({
+      linkedRoomIds: ["linked"],
+      rooms: [
+        {
+          id: "linked",
+          code: "H1",
+          name: "قاعة 1",
+          capacity: 40,
+          roomType: "classroom",
+          building: null,
+          floor: null,
+          equipment: [],
+          status: "available",
+        },
+      ],
+    });
+    const service = createRoomService(repo);
+    const free = await service.createRoom(admin, base);
+    await expect(service.deleteRoom(admin, "linked")).rejects.toThrow();
+    await service.deleteRoom(admin, free.id);
+    expect((await service.listRooms()).map((r) => r.id)).toEqual(["linked"]);
+  });
+
+  it("enforces manage permissions while allowing queries", async () => {
+    const service = createRoomService(createInMemoryRoomRepository());
+    await expect(service.createRoom(doctor, base)).rejects.toThrow(/مقصورة/);
+    expect(await service.listRooms()).toEqual([]);
+  });
+});
