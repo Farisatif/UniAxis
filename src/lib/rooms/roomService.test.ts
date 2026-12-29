@@ -96,6 +96,68 @@ describe("roomService", () => {
     expect((await service.listRooms()).map((r) => r.id)).toEqual(["linked"]);
   });
 
+  it("availability respects bookings as well as the lecture schedule", async () => {
+    const repo = createInMemoryRoomRepository({
+      rooms: [
+        {
+          id: "r1",
+          code: "B1",
+          name: "قاعة حجز",
+          capacity: 30,
+          roomType: "classroom",
+          building: "A",
+          floor: 1,
+          equipment: [],
+          status: "available",
+        },
+      ],
+      assignments: [
+        {
+          roomId: "r1",
+          startsAt: "2026-12-30T08:00:00Z",
+          endsAt: "2026-12-30T10:00:00Z",
+          source: "booking",
+        },
+      ],
+    });
+    const service = createRoomService(repo);
+    const busy = await service.checkAvailability(
+      "r1",
+      "2026-12-30T09:00:00Z",
+      "2026-12-30T11:00:00Z",
+    );
+    expect(busy.available).toBe(false);
+    const free = await service.checkAvailability(
+      "r1",
+      "2026-12-30T12:00:00Z",
+      "2026-12-30T13:00:00Z",
+    );
+    expect(free.available).toBe(true);
+  });
+
+  it("rejects capacity reduction below an assigned section size", async () => {
+    const repo = createInMemoryRoomRepository({
+      maxAssignedSectionSize: 35,
+      rooms: [
+        {
+          id: "r2",
+          code: "B2",
+          name: "قاعة سعة",
+          capacity: 40,
+          roomType: "classroom",
+          building: "A",
+          floor: 1,
+          equipment: [],
+          status: "available",
+        },
+      ],
+    });
+    const service = createRoomService(repo);
+    await expect(service.updateRoom(admin, "r2", { capacity: 30 })).rejects.toThrow(/شعبة مسندة/);
+    const ok = await service.updateRoom(admin, "r2", { capacity: 36 });
+    expect(ok.capacity).toBe(36);
+  });
+
   it("enforces manage permissions while allowing queries", async () => {
     const service = createRoomService(createInMemoryRoomRepository());
     await expect(service.createRoom(doctor, base)).rejects.toThrow(/مقصورة/);

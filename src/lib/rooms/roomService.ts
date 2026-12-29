@@ -59,6 +59,8 @@ export interface RoomRepository {
   insertUnavailability(item: Unavailability): Promise<void>;
   listAssignments(roomId?: string): Promise<RoomAssignment[]>;
   hasLinkedRecords(roomId: string): Promise<boolean>;
+  /** أكبر عدد مسجلين في شعبة مسندة إلى القاعة، لفحص أثر خفض السعة. */
+  maxAssignedSectionSize(roomId: string): Promise<number>;
   logChange(entry: {
     actorId: string;
     action: string;
@@ -162,6 +164,14 @@ export function createRoomService(repo: RoomRepository) {
       if ((await repo.listRooms()).some((r) => r.id !== id && r.code === next.code)) {
         throw conflict(`رمز القاعة ${next.code} مستخدم من قبل.`);
       }
+      if (next.capacity < current.capacity) {
+        const assigned = await repo.maxAssignedSectionSize(id);
+        if (next.capacity < assigned) {
+          throw conflict(
+            `لا تُخفَّض سعة القاعة إلى ${next.capacity} وفيها شعبة مسندة بعدد ${assigned} طالبًا.`,
+          );
+        }
+      }
       await repo.updateRoom(id, next);
       await repo.logChange({
         actorId: actor.id,
@@ -255,6 +265,7 @@ export function createInMemoryRoomRepository(
     unavailability: Unavailability[];
     assignments: RoomAssignment[];
     linkedRoomIds: string[];
+    maxAssignedSectionSize: number;
   }> = {},
 ): RoomRepository & { logs: Array<{ action: string; roomId: string }> } {
   const rooms = [...(seed.rooms ?? [])];
@@ -290,6 +301,9 @@ export function createInMemoryRoomRepository(
       return (
         (seed.linkedRoomIds ?? []).includes(roomId) || assignments.some((a) => a.roomId === roomId)
       );
+    },
+    async maxAssignedSectionSize() {
+      return seed.maxAssignedSectionSize ?? 0;
     },
     async logChange(entry) {
       logs.push({ action: entry.action, roomId: entry.roomId });
@@ -376,11 +390,16 @@ export function createSupabaseRoomRepository(): RoomRepository {
       if (error) throw new Error(error.message);
     },
     async listAssignments(roomId) {
-      let query = db.from("lectures").select("room_id,starts_at,ends_at,status");
-      if (roomId) query = query.eq("room_id", roomId);
-      const { data, error } = await query;
-      if (error) throw new Error(error.message);
-      return ((data as Row[]) ?? [])
+      // التوفر يراعي الجدول والحجوزات معًا: محاضرات الجدول
+      // وحجوزات room_bookings المؤكدة أو المعلقة.
+      let lectureQuery = db.from("lectures").select("room_id,starts_at,ends_at,status");
+      if (roomId) lectureQuery = lectureQuery.eq("room_id", roomId);
+      let bookingQuery = db.from("room_bookings").select("room_id,starts_at,ends_at,status");
+      if (roomId) bookingQuery = bookingQuery.eq("room_id", roomId);
+      const [lectures, bookings] = await Promise.all([lectureQuery, bookingQuery]);
+      if (lectures.error) throw new Error(lectures.error.message);
+      if (bookings.error) throw new Error(bookings.error.message);
+      const fromLectures = ((lectures.data as Row[]) ?? [])
         .filter((r) => r.room_id && r.status !== "cancelled")
         .map((r) => ({
           roomId: String(r.room_id),
@@ -388,18 +407,47 @@ export function createSupabaseRoomRepository(): RoomRepository {
           endsAt: String(r.ends_at),
           source: "lecture",
         }));
+      const fromBookings = ((bookings.data as Row[]) ?? [])
+        .filter((r) => r.room_id && ["confirmed", "pending"].includes(String(r.status)))
+        .map((r) => ({
+          roomId: String(r.room_id),
+          startsAt: String(r.starts_at),
+          endsAt: String(r.ends_at),
+          source: "booking",
+        }));
+      return [...fromLectures, ...fromBookings];
     },
     async hasLinkedRecords(roomId) {
-      const [lectures, sections] = await Promise.all([
+      const [lectures, sections, bookings] = await Promise.all([
         db.from("lectures").select("id", { count: "exact", head: true }).eq("room_id", roomId),
         db
           .from("course_sections")
           .select("id", { count: "exact", head: true })
           .eq("room_id", roomId),
+        db.from("room_bookings").select("id", { count: "exact", head: true }).eq("room_id", roomId),
       ]);
       if (lectures.error) throw new Error(lectures.error.message);
       if (sections.error) throw new Error(sections.error.message);
-      return (lectures.count ?? 0) > 0 || (sections.count ?? 0) > 0;
+      if (bookings.error) throw new Error(bookings.error.message);
+      return (lectures.count ?? 0) > 0 || (sections.count ?? 0) > 0 || (bookings.count ?? 0) > 0;
+    },
+    async maxAssignedSectionSize(roomId) {
+      const { data: sections, error } = await db
+        .from("course_sections")
+        .select("id")
+        .eq("room_id", roomId);
+      if (error) throw new Error(error.message);
+      let max = 0;
+      for (const section of (sections as Row[]) ?? []) {
+        const { count, error: countError } = await db
+          .from("student_enrollments")
+          .select("id", { count: "exact", head: true })
+          .eq("section_id", String(section.id))
+          .eq("status", "enrolled");
+        if (countError) throw new Error(countError.message);
+        max = Math.max(max, count ?? 0);
+      }
+      return max;
     },
     async logChange(entry) {
       const { error } = await db.from("audit_logs").insert({
