@@ -117,6 +117,27 @@ export default function DashboardPage() {
           </p>
         </section>
 
+        <nav className="flex flex-wrap gap-3" aria-label="أقسام النظام">
+          <a
+            href="/schedules"
+            className="rounded-xl border border-slate-800 bg-slate-900 px-5 py-3 font-semibold text-white"
+          >
+            الجداول الدراسية
+          </a>
+          <a
+            href="/sections"
+            className="rounded-xl border border-slate-800 bg-slate-900 px-5 py-3 font-semibold text-white"
+          >
+            إدارة الشعب
+          </a>
+          <a
+            href="/students"
+            className="rounded-xl border border-slate-800 bg-slate-900 px-5 py-3 font-semibold text-white"
+          >
+            الطلاب
+          </a>
+        </nav>
+
         <OfflineOperationsPanel />
       </div>
     </main>

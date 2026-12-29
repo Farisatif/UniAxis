@@ -91,6 +91,40 @@ export function createDepartmentResolver(
           out.set(row.id, { departmentIds: [stringOf(row.department_id)] });
         }
         return out;
+      case "rooms":
+        for (const row of rows) {
+          out.set(row.id, { departmentIds: [stringOf(row.department_id)] });
+        }
+        return out;
+      case "schedules": {
+        // قسم المحاضرة قسم مقرر شعبتها (dept_of_section في SQL).
+        const sectionIds = [
+          ...new Set(rows.map((row) => stringOf(row.section_id)).filter((id) => id !== null)),
+        ] as string[];
+        const courseBySection = new Map<string, string | null>();
+        if (sectionIds.length > 0) {
+          const { data, error } = await client()
+            .from("course_sections")
+            .select("id,course_id")
+            .in("id", sectionIds);
+          if (error) throw error;
+          for (const row of (data ?? []) as Row[]) {
+            const id = stringOf(row.id);
+            if (id) courseBySection.set(id, stringOf(row.course_id));
+          }
+        }
+        const byCourse = await courseDepartments(client(), [
+          ...new Set([...courseBySection.values()].filter((id) => id !== null)),
+        ] as string[]);
+        for (const row of rows) {
+          const sectionId = stringOf(row.section_id);
+          const courseId = sectionId ? courseBySection.get(sectionId) : null;
+          out.set(row.id, {
+            departmentIds: [courseId ? (byCourse.get(courseId) ?? null) : null],
+          });
+        }
+        return out;
+      }
       case "sections": {
         const courseIds = [
           ...new Set(rows.map((row) => stringOf(row.course_id)).filter((id) => id !== null)),
@@ -140,6 +174,19 @@ export function createReferenceDepartmentResolver(
     if (spec.path === "sections") {
       const courseId = stringOf(fields.course_id);
       if (!courseId) return null;
+      const byCourse = await courseDepartments(client(), [courseId]);
+      return { departmentIds: [byCourse.get(courseId) ?? null] };
+    }
+    if (spec.path === "schedules") {
+      const sectionId = stringOf(fields.section_id);
+      if (!sectionId) return null;
+      const { data, error } = await client()
+        .from("course_sections")
+        .select("id,course_id")
+        .eq("id", sectionId);
+      if (error) throw error;
+      const courseId = stringOf(((data ?? []) as Row[])[0]?.course_id);
+      if (!courseId) return { departmentIds: [null] };
       const byCourse = await courseDepartments(client(), [courseId]);
       return { departmentIds: [byCourse.get(courseId) ?? null] };
     }

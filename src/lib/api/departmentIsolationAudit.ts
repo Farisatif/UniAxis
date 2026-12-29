@@ -82,3 +82,39 @@ export function createIsolationAuditSink(
 export const departmentIsolationGuard: IsolationGuard = createIsolationGuard({
   audit: createIsolationAuditSink(),
 });
+
+/** حدث كتابة ناجحة على مورد مدقّق (إنشاء/تعديل/حذف جدول محاضرة). */
+export interface WriteAuditEvent {
+  userId: string;
+  resource: string;
+  operation: "create" | "edit" | "delete";
+  recordId: string;
+  at: string;
+}
+
+export type WriteAuditSink = (event: WriteAuditEvent) => Promise<void>;
+
+/**
+ * تدقيق كتابات الموارد المدقّقة في audit_logs القائم (مهمة
+ * «الجداول» 29 ديسمبر 2026). أفضل جهد كتدقيق العزل: فشل الكتابة
+ * لا يلغي العملية الناجحة أصلًا ولا يفتح وصولًا.
+ */
+export function createWriteAuditSink(
+  client: () => SupabaseClient = getAdminClient,
+): WriteAuditSink {
+  return async (event) => {
+    const audit = await client()
+      .from("audit_logs")
+      .insert({
+        actor_id: UUID_RE.test(event.userId) ? event.userId : null,
+        action: `${event.resource}.${event.operation === "edit" ? "updated" : event.operation === "create" ? "created" : "deleted"}`,
+        entity_type: event.resource,
+        entity_id: UUID_RE.test(event.recordId) ? event.recordId : null,
+        occurred_at: event.at,
+        result: "success",
+      });
+    if (audit.error) throw audit.error;
+  };
+}
+
+export const writeAuditSink: WriteAuditSink = createWriteAuditSink();

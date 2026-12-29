@@ -43,6 +43,8 @@ export interface ResourceSpec {
   /** اسم المورد بالعربية لرسائل الخطأ. */
   label: string;
   fields: readonly ResourceField[];
+  /** كتابة سجل تدقيق audit_logs عند الإنشاء/التعديل/الحذف. */
+  auditWrites?: boolean;
 }
 
 export const RESOURCE_SPECS: readonly ResourceSpec[] = [
@@ -112,6 +114,48 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
         type: "enum",
         values: ["active", "suspended", "completed"],
         label: "حالة الشعبة",
+      },
+    ],
+  },
+  {
+    // الجداول الدراسية فوق lectures القائم (مهمة «الجداول» 29 ديسمبر
+    // 2026): أعمدة الجدول الفعلية من supabase/01_test_data_insert.sql
+    // و01_foreign_keys.sql — لا جداول جديدة.
+    path: "schedules",
+    table: "lectures",
+    label: "المحاضرة في الجدول",
+    auditWrites: true,
+    fields: [
+      { name: "section_id", type: "string", required: true, label: "الشعبة" },
+      { name: "instructor_id", type: "string", label: "الدكتور" },
+      { name: "room_id", type: "string", label: "القاعة" },
+      { name: "starts_at", type: "string", required: true, label: "وقت البدء" },
+      { name: "ends_at", type: "string", required: true, label: "وقت الانتهاء" },
+      {
+        name: "status",
+        type: "enum",
+        values: ["scheduled", "in_progress", "completed", "cancelled"],
+        label: "حالة المحاضرة",
+      },
+    ],
+  },
+  {
+    // القاعات مرجع لجداول المحاضرات وفلترتها (أعمدة rooms الفعلية:
+    // department_id/code/name/capacity/room_type/status).
+    path: "rooms",
+    table: "rooms",
+    label: "القاعة",
+    fields: [
+      { name: "department_id", type: "string", required: true, label: "القسم" },
+      { name: "code", type: "string", required: true, label: "رمز القاعة" },
+      { name: "name", type: "string", required: true, label: "اسم القاعة" },
+      { name: "capacity", type: "number", min: 1, max: 2000, label: "السعة" },
+      { name: "room_type", type: "string", label: "نوع القاعة" },
+      {
+        name: "status",
+        type: "enum",
+        values: ["active", "inactive", "maintenance"],
+        label: "حالة القاعة",
       },
     ],
   },
