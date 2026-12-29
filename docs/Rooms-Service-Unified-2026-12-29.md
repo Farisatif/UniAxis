@@ -23,7 +23,7 @@
 
 ## الاختبارات
 
-اختبارات الخدمة **9/9**: منها توفر يراعي الحجوزات
+اختبارات الخدمة **10/10**: منها توفر يراعي الحجوزات
 (محجوزة غير متاحة وخالية متاحة)، ورفض خفض السعة دون
 عدد شعبة مسندة، وقراءة equipment بنوعيه، وتحويل حالة
 القاعة إلى مفردات room_status الحية.
@@ -33,22 +33,21 @@
 إعادة إثبات عبر الخدمة الموحّدة نفسها على PR #80 بعد
 إرجاع 19:59، لا من عمل PR #82 السابق:
 
-- توحيد equipment: الترحيل 22 صار يحوّل العمود صراحة
-  إلى jsonb مع تحويل القيم القائمة (الفارغ/NULL إلى []،
-  ونص مصفوفة JSON إلى المصفوفة، وأي نص آخر إلى مصفوفة
-  من عنصر واحد) ثم DEFAULT '[]' وNOT NULL، لأن
-  ADD COLUMN IF NOT EXISTS لا يغيّر نوعًا قائمًا text.
-  شُغّل حيًا فصار التحقق: data_type=jsonb،
-  is_nullable=NO، column_default='[]'::jsonb،
-  rooms_total=6، equipment_empty_array=6.
+- توحيد equipment على النص: الخدمة ترسل equipment
+  نصًا (string | null) كما في القاعدة الحية، والترحيل
+  22 يحوّل العمود صراحة إلى text مع تحويل القيم
+  القائمة (الفارغ/NULL/'[]' إلى NULL، وغيرها كما هو)
+  وإسقاط NOT NULL والافتراضي، لأن
+  ADD COLUMN IF NOT EXISTS لا يغيّر نوعًا قائمًا.
+  شُغّل حيًا فصار التحقق: data_type=text،
+  is_nullable=YES، rooms_total=6، equipment_null=6.
 - مفردات الحالة الحية room_status هي
   active/inactive/maintenance؛ الخدمة تحوّل available
   إلى active عند الكتابة وactive إلى available عند
   القراءة، وإلا رفضت القاعدة الإنشاء.
-- قاعة اختبار TEST-R80 بتجهيزات: test_room=1،
-  equipment_stored=["projector", "board"]،
-  equipment_typeof=array، equipment_items=2،
-  equipment_column_type=jsonb، status_stored=active.
+- قاعة اختبار TEST-R80 بتجهيزات نصية: test_room=1،
+  equipment_stored=projector, board،
+  equipment_column_type=text، status_stored=active.
 - تكرار الرمز TEST-R80 رُفض بـ23505 على
   idx_rooms_code_unique.
 - التوفر يراعي الحجز المؤكد وفترة عدم التوفر:
@@ -65,8 +64,8 @@
   capacity_after_guard=40.
 - التنظيف: test_room_left=0،
   sections_with_room_after=0 (أُعيد room_id للشعبة
-  إلى NULL كما كان)، bookings_after=8،
-  unavailability_after=0، lectures_after=32،
-  enrollments_after=76، وrooms_after=7 لأن قاعة
-  TEST-U1 ظهرت متزامنة من عمل آخر وبقيت دون مساس
-  (test_u1_left_untouched=1) فوق القاعات الست الأصلية.
+  إلى NULL كما كان)، unavailability_after=0،
+  lectures_after=32، enrollments_after=76. أما
+  rooms_after=7 وbookings_after=9 فبسبب نشاط متزامن
+  خارجي أثناء الإثبات (قاعة TEST-U1 باقية دون مساس،
+  test_u1_left=1) فوق القاعات الست الأصلية.

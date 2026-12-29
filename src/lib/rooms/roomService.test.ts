@@ -179,4 +179,11 @@ describe("parseEquipment", () => {
     expect(parseEquipment(null)).toEqual(null);
     expect(parseEquipment("")).toEqual(null);
   });
+
+  it("maps room status to the live room_status enum", () => {
+    expect(roomStatusToDb("available")).toBe("active");
+    expect(roomStatusToDb("maintenance")).toBe("maintenance");
+    expect(roomStatusFromDb("active")).toBe("available");
+    expect(roomStatusFromDb("inactive")).toBe("inactive");
+  });
 });

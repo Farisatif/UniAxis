@@ -9,6 +9,10 @@ ALTER TABLE public.rooms
 -- الصريح يعيده إلى text إن كان jsonb في بيئة أخرى،
 -- ويعمل كما هو إن كان text أصلًا (قابل لإعادة التشغيل).
 ALTER TABLE public.rooms
+  ALTER COLUMN equipment DROP NOT NULL,
+  ALTER COLUMN equipment DROP DEFAULT;
+
+ALTER TABLE public.rooms
   ALTER COLUMN equipment TYPE text USING (
     CASE
       WHEN equipment IS NULL THEN NULL

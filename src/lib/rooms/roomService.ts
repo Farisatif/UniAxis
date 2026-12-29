@@ -315,6 +315,20 @@ type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
 /**
+ * مفردات الحالة في القاعدة الحية room_status هي
+ * active/inactive/maintenance، بينما واجهة الخدمة تستخدم
+ * available/inactive/maintenance؛ التحويل هنا فقط.
+ */
+export function roomStatusFromDb(value: unknown): RoomStatus {
+  if (value === "maintenance" || value === "inactive") return value;
+  return "available";
+}
+
+export function roomStatusToDb(status: RoomStatus): string {
+  return status === "available" ? "active" : status;
+}
+
+/**
  * equipment عمود text في القاعدة الحية، والخدمة ترسله
  * نصًا كما هو؛ توحيد النوع بين الكود والترحيل والقاعدة.
  */
