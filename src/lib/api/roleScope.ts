@@ -63,5 +63,9 @@ export function decideRoleRead(input: {
   if (isDoctorOnly && resource === "sections") {
     return (input.ownedSectionIds ?? []).includes(String(row.id));
   }
+  if (isDoctorOnly && resource === "schedules") {
+    // محاضرات الشعب المسندة إليه فقط.
+    return (input.ownedSectionIds ?? []).includes(String(row.section_id));
+  }
   return true;
 }

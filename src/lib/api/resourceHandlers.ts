@@ -41,7 +41,11 @@ import {
   type IsolationGuard,
   type IsolationOperation,
 } from "./departmentIsolation";
-import { departmentIsolationGuard } from "./departmentIsolationAudit";
+import {
+  departmentIsolationGuard,
+  writeAuditSink,
+  type WriteAuditSink,
+} from "./departmentIsolationAudit";
 import {
   resolveRecordDepartments,
   resolveReferenceDepartment,
@@ -148,6 +152,8 @@ const MODULE_BY_PATH: Record<string, string | null> = {
   departments: null,
   courses: "courses",
   sections: "sections",
+  schedules: "schedules",
+  rooms: "halls",
   students: "students",
   users: "users",
 };
@@ -197,6 +203,8 @@ export interface ResourceHandlerOptions {
   resolveReference?: ReferenceDepartmentResolver;
   /** شعب الدكتور المسندة (الافتراضي: الحي من instructor_assignments). */
   resolveOwnedSections?: (userId: string) => Promise<readonly string[]>;
+  /** تدقيق كتابات الموارد المدقّقة (الافتراضي: الحي في audit_logs). */
+  auditWrite?: WriteAuditSink;
 }
 
 /**
@@ -216,12 +224,35 @@ export function createResourceHandlers(
   const resolveDepartments = options.resolveDepartments ?? resolveRecordDepartments;
   const resolveReference = options.resolveReference ?? resolveReferenceDepartment;
   const resolveOwnedSections = options.resolveOwnedSections ?? resolveOwnedSectionIds;
+  const auditWrite = options.auditWrite ?? writeAuditSink;
+
+  /** تدقيق أفضل جهد لكتابة ناجحة على مورد مدقّق؛ لا يلغي العملية. */
+  async function audit(
+    scope: ActorScope,
+    operation: "create" | "edit" | "delete",
+    recordId: string,
+  ) {
+    if (!spec.auditWrites) return;
+    try {
+      await auditWrite({
+        userId: scope.userId,
+        resource: spec.path,
+        operation,
+        recordId,
+        at: new Date().toISOString(),
+      });
+    } catch {
+      // فشل التدقيق لا يغير نتيجة العملية الناجحة.
+    }
+  }
 
   /** النطاق الأدق بحسب الدور فوق عزل القسم (roleScope.ts). */
   async function roleFilter(scope: ActorScope, rows: readonly ResourceRow[]) {
     if (scope.global) return [...rows];
     const ownedSectionIds =
-      spec.path === "sections" ? await resolveOwnedSections(scope.userId) : undefined;
+      spec.path === "sections" || spec.path === "schedules"
+        ? await resolveOwnedSections(scope.userId)
+        : undefined;
     return rows.filter((row) =>
       decideRoleRead({
         roleNames: scope.roleNames,
@@ -313,8 +344,28 @@ export function createResourceHandlers(
         ? filterVisible(scope, rows, (row) => departments.get(row.id) ?? { departmentIds: [] })
         : rows;
       const visible = await roleFilter(scope, deptVisible);
-      return successResponse(visible, {
-        pagination: { total: visible.length, page: 1, pageSize: visible.length },
+      // بحث وتصفية اختيارية بمعلمات الاستعلام (مهمة «الجداول»):
+      // مطابقة دقيقة لحقول التعريف وبحث نصي q عبر قيم الصف —
+      // التصفية بعد العزل فلا تُسرّب سجلات محجوبة، وبلا معلمات
+      // يبقى السلوك كما كان.
+      const params = request.nextUrl.searchParams;
+      const needle = params.get("q")?.trim().toLowerCase();
+      const filtered = visible.filter((row) => {
+        for (const field of spec.fields) {
+          const wanted = params.get(field.name);
+          if (wanted !== null && String(row[field.name] ?? "") !== wanted) return false;
+        }
+        if (needle) {
+          const haystack = [row.id, ...spec.fields.map((f) => row[f.name])]
+            .filter((v): v is string => typeof v === "string")
+            .join(" ")
+            .toLowerCase();
+          if (!haystack.includes(needle)) return false;
+        }
+        return true;
+      });
+      return successResponse(filtered, {
+        pagination: { total: filtered.length, page: 1, pageSize: filtered.length },
       });
     }),
     POST: wrapCollection(async (request: NextRequest) => {
@@ -324,6 +375,7 @@ export function createResourceHandlers(
       await authorize(request, "write", operationContext(spec, "create", bodyDepartmentId(body)));
       const values = validateResourceInput(spec, body);
       const created = await repository.insert(values);
+      await audit(scope, "create", created.id);
       return createdResponse(created);
     }),
   };
@@ -357,6 +409,7 @@ export function createResourceHandlers(
       const values = validateResourceInput(spec, body);
       const updated = await repository.update(id, values);
       if (!updated) throw notFound(`${spec.label} المطلوب غير موجود.`);
+      await audit(scope, "edit", updated.id);
       return successResponse(updated);
     }),
     PATCH: withErrorHandler(async (request: NextRequest, context: ItemContext) => {
@@ -376,6 +429,7 @@ export function createResourceHandlers(
       const values = validateResourceInput(spec, body, { partial: true });
       const updated = await repository.update(id, values);
       if (!updated) throw notFound(`${spec.label} المطلوب غير موجود.`);
+      await audit(scope, "edit", updated.id);
       return successResponse(updated);
     }),
     DELETE: withErrorHandler(async (request: NextRequest, context: ItemContext) => {
@@ -386,6 +440,7 @@ export function createResourceHandlers(
       await authorize(request, "write", operationContext(spec, "delete", existing?.department_id));
       const removed = await repository.remove(id);
       if (!removed) throw notFound(`${spec.label} المطلوب غير موجود.`);
+      await audit(scope, "delete", id);
       return noContentResponse();
     }),
   };
