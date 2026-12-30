@@ -37,6 +37,21 @@
 وتنبيه سعة، رفض تعارض طالب، رفض تعارض قاعة مع اختبار
 ومحاضرة، اعتماد ومنع تعديل حر بعده، وإلغاء بسبب.
 
-## الإثبات الحي
+## الإثبات الحي (30 ديسمبر 2026، Supabase الفريق)
 
-يُستكمل بالأرقام على قاعدة الفريق قبل التقديم.
+الترحيل 24 شُغّل حيًا: new_cols = 8 وجدول exam_sections
+قائم. أعمدة exams القائمة قبلها: ends_at, exam_type,
+id, instructions, instructor_id, room_id, section_id,
+starts_at, status, total_score، وعدد الاختبارات قبل
+الإثبات exams_before = 6.
+
+- اختبار تجريبي نهائي 100 درجة و120 دقيقة لشعبة فيها
+  section_students = 3، مربوط بالشعبة وقاعة سعتها 20:
+  test_exam = 1.
+- تعارض طالب في نافذة متداخلة: student_conflict_blockers
+  = 1، وفي نافذة حرة free_window_blockers = 0.
+- تعارض قاعة في النافذة المتداخلة:
+  room_conflict_blockers = 1.
+- إلغاء بسبب: status = cancelled وcancel_reason =
+  «اختبار إثبات حي».
+- تنظيف كامل: exams_after = 6.
