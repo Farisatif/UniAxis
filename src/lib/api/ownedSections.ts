@@ -31,12 +31,29 @@ export async function resolveOwnedSectionIds(userId: string): Promise<string[]> 
         .map((r) => r.section_id)
         .filter((v): v is string => typeof v === "string");
     }
-    const assignments = await supabase
+    // تكليف الدكاترة: شعبه المثبتة هي المعتمدة النشطة فقط؛ المقترح
+    // بانتظار اعتماد رئيس القسم لا يمنح نطاقًا. قبل ترحيل 24 لا عمود
+    // approval_status فتُقرأ الحالة وحدها (الصفوف القديمة مثبتة).
+    const instructorId = (instructor.data as { id: string }).id;
+    let assignments: { data: unknown; error: unknown } = await supabase
       .from("instructor_assignments")
-      .select("section_id")
-      .eq("instructor_id", (instructor.data as { id: string }).id);
+      .select("section_id,status,approval_status")
+      .eq("instructor_id", instructorId);
+    if (assignments.error) {
+      assignments = await supabase
+        .from("instructor_assignments")
+        .select("section_id,status")
+        .eq("instructor_id", instructorId);
+    }
     if (!assignments.error && assignments.data) {
-      return (assignments.data as { section_id: unknown }[])
+      return (
+        assignments.data as { section_id: unknown; status?: unknown; approval_status?: unknown }[]
+      )
+        .filter(
+          (r) =>
+            r.status !== "cancelled" &&
+            (r.approval_status == null || r.approval_status === "approved"),
+        )
         .map((r) => r.section_id)
         .filter((v): v is string => typeof v === "string");
     }
