@@ -1,4 +1,4 @@
--- خدمات الاختبارات — ترحيل 24: تعريف الاختبار وربط شعبه
+-- خدمات الاختبارات — ترحيل 25: تعريف الاختبار وربط شعبه
 -- واعتماده وإلغاؤه. آمن لإعادة التشغيل.
 ALTER TABLE public.exams ADD COLUMN IF NOT EXISTS course_id uuid;
 ALTER TABLE public.exams ADD COLUMN IF NOT EXISTS term_id uuid;
