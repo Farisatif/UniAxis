@@ -34,6 +34,12 @@ export interface ExamRepository {
   listExams(): Promise<Exam[]>;
   insertExam(exam: Exam): Promise<void>;
   updateExam(id: string, patch: Partial<Exam>): Promise<void>;
+  /** طلاب الشعب (للكشف عبر التسجيلات الفعلية). */
+  listSectionStudentIds(sectionIds: string[]): Promise<string[]>;
+  /** مقررات قسم. */
+  listDepartmentCourseIds(departmentId: string): Promise<string[]>;
+  /** فترة اختبارات الفصل إن وُجدت حقولها. */
+  getTermExamPeriod(termId: string): Promise<{ startsAt: string; endsAt: string } | null>;
   /** طالب → مقرراته المسجلة (course ids). */
   listStudentCourseIds(studentId: string): Promise<string[]>;
   /** عدد طلاب الشعب المشمولة. */
@@ -113,6 +119,7 @@ export function createExamService(repo: ExamRepository) {
     roomIds?: string[];
     actorId: string;
     approvedDuplicate?: boolean;
+    asDraft?: boolean;
     specialRequirements?: string | null;
   }): Promise<{ exam: Exam; warning: string | null }> {
     if (!input.sectionIds.length) {
@@ -151,12 +158,18 @@ export function createExamService(repo: ExamRepository) {
       startsAt: input.startsAt,
       endsAt,
       roomIds: input.roomIds ?? [],
-      status: "scheduled",
+      status: input.asDraft ? "draft" : "scheduled",
       createdBy: input.actorId,
       cancelReason: null,
       cancelledBy: null,
       specialRequirements: input.specialRequirements ?? null,
     };
+    if (exam.termId) {
+      const period = await repo.getTermExamPeriod(exam.termId);
+      if (period && (exam.startsAt < period.startsAt || exam.endsAt > period.endsAt)) {
+        throw conflict("الاختبار خارج فترة اختبارات الفصل المعتمدة");
+      }
+    }
     await assertNoConflicts(exam);
     await repo.insertExam(exam);
     await repo.logChange({
@@ -246,8 +259,24 @@ export function createExamService(repo: ExamRepository) {
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   }
 
+  async function completeExam(id: string, actorId: string): Promise<Exam> {
+    const exam = await getExam(id);
+    if (exam.status !== "approved" && exam.status !== "in_progress") {
+      throw conflict("الانتقال للمنفذ من المعتمد أو الجاري فقط");
+    }
+    await repo.updateExam(id, { status: "completed" });
+    await repo.logChange({
+      action: "exam_completed",
+      examId: id,
+      actorId,
+      detail: "تنفيذ الاختبار",
+    });
+    return { ...exam, status: "completed" };
+  }
+
   async function listExams(
     filter: {
+      departmentId?: string;
       courseId?: string;
       termId?: string;
       examType?: ExamType;
@@ -256,7 +285,11 @@ export function createExamService(repo: ExamRepository) {
       to?: string;
     } = {},
   ): Promise<Exam[]> {
+    const departmentCourses = filter.departmentId
+      ? await repo.listDepartmentCourseIds(filter.departmentId)
+      : null;
     return (await repo.listExams())
+      .filter((e) => !departmentCourses || departmentCourses.includes(e.courseId))
       .filter((e) => !filter.courseId || e.courseId === filter.courseId)
       .filter((e) => !filter.termId || e.termId === filter.termId)
       .filter((e) => !filter.examType || e.examType === filter.examType)
@@ -270,6 +303,7 @@ export function createExamService(repo: ExamRepository) {
     createExam,
     rescheduleExam,
     approveExam,
+    completeExam,
     cancelExam,
     listStudentExams,
     listExams,
@@ -333,7 +367,7 @@ export function createSupabaseExamRepository(): ExamRepository {
         duration_minutes: exam.durationMinutes,
         starts_at: exam.startsAt,
         ends_at: exam.endsAt,
-        status: exam.status === "approved" ? "scheduled" : exam.status,
+        status: exam.status,
         created_by: exam.createdBy,
         special_requirements: exam.specialRequirements,
       });
@@ -359,12 +393,42 @@ export function createSupabaseExamRepository(): ExamRepository {
       if (patch.startsAt !== undefined) row.starts_at = patch.startsAt;
       if (patch.endsAt !== undefined) row.ends_at = patch.endsAt;
       if (patch.status !== undefined) {
-        row.status = patch.status === "approved" ? "scheduled" : patch.status;
+        row.status = patch.status;
       }
       if (patch.cancelReason !== undefined) row.cancel_reason = patch.cancelReason;
       if (patch.cancelledBy !== undefined) row.cancelled_by = patch.cancelledBy;
       const { error } = await db.from("exams").update(row).eq("id", id);
       if (error) throw new Error(error.message);
+    },
+    async listSectionStudentIds(sectionIds) {
+      const { data, error } = await db
+        .from("student_enrollments")
+        .select("student_id")
+        .in("section_id", sectionIds)
+        .eq("status", "enrolled");
+      if (error) throw new Error(error.message);
+      return [...new Set(((data as Row[]) ?? []).map((r) => String(r.student_id)))];
+    },
+    async listDepartmentCourseIds(departmentId) {
+      const { data, error } = await db
+        .from("courses")
+        .select("id")
+        .eq("department_id", departmentId);
+      if (error) throw new Error(error.message);
+      return ((data as Row[]) ?? []).map((r) => String(r.id));
+    },
+    async getTermExamPeriod(termId) {
+      const { data, error } = await db
+        .from("academic_terms")
+        .select("*")
+        .eq("id", termId)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      const row = data as Row | null;
+      const startsAt = row?.exam_period_starts_at ?? row?.exams_start_at;
+      const endsAt = row?.exam_period_ends_at ?? row?.exams_end_at;
+      if (!startsAt || !endsAt) return null;
+      return { startsAt: String(startsAt), endsAt: String(endsAt) };
     },
     async listStudentCourseIds(studentId) {
       const { data, error } = await db

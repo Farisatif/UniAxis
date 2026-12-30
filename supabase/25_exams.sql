@@ -15,3 +15,6 @@ CREATE TABLE IF NOT EXISTS public.exam_sections (
 );
 CREATE INDEX IF NOT EXISTS idx_exams_course_term_type
   ON public.exams (course_id, term_id, exam_type);
+-- حفظ حالة «معتمد» كما هي في قاعدة البيانات
+ALTER TYPE public.exam_status ADD VALUE IF NOT EXISTS 'approved';
+ALTER TYPE public.exam_status ADD VALUE IF NOT EXISTS 'draft';

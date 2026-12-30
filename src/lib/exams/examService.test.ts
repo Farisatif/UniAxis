@@ -18,6 +18,16 @@ function makeRepo() {
     async listStudentCourseIds() {
       return ["c1", "c2"];
     },
+    async listSectionStudentIds(sectionIds) {
+      const map: Record<string, string[]> = { s1: ["st1"], s2: ["st1"], s3: ["st2"] };
+      return [...new Set(sectionIds.flatMap((id) => map[id] ?? []))];
+    },
+    async listDepartmentCourseIds() {
+      return ["c1"];
+    },
+    async getTermExamPeriod() {
+      return null;
+    },
     async countSectionStudents() {
       return 35;
     },
@@ -104,6 +114,8 @@ describe("examService", () => {
     const moved = await svc.rescheduleExam(exam.id, "2027-01-11T08:00:00Z", "admin1", true);
     expect(moved.startsAt).toBe("2027-01-11T08:00:00Z");
     expect(changes).toContain("exam_approved");
+    const reread = (await svc.listExams({ courseId: "c1" }))[0];
+    expect(reread.status).toBe("approved");
   });
 
   it("cancels an exam recording reason and actor", async () => {
