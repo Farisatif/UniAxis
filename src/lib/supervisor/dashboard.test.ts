@@ -58,19 +58,19 @@ function baseInput(overrides: Partial<SupervisorDashboardInput> = {}): Superviso
       {
         id: "e1",
         section_id: "s1",
-        exam_type: "final",
+        title: "اختبار نهائي",
         starts_at: "2026-12-27T06:00:00Z",
       },
       {
         id: "e2",
         section_id: "s2",
-        exam_type: "midterm",
+        title: "اختبار نصفي",
         starts_at: "2026-12-20T06:00:00Z",
       },
       {
         id: "e9",
         section_id: "s9",
-        exam_type: "final",
+        title: "اختبار نهائي",
         starts_at: "2026-12-27T06:00:00Z",
       },
     ],
