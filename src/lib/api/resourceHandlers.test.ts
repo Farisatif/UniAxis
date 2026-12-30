@@ -59,6 +59,9 @@ const VALID_INPUT: Record<string, Record<string, unknown>> = {
     capacity: 60,
     room_type: "classroom",
     status: "active",
+    building: "المبنى الرئيسي",
+    floor: 1,
+    equipment: "جهاز عرض",
   },
   "room-bookings": {
     room_id: "room-1",
@@ -313,5 +316,19 @@ describe("تدقيق كتابات القاعات (rooms.created/updated/deleted)
       req("POST", { ...VALID_INPUT.rooms, room_type: "anatomy_theatre" }),
     );
     expect(freeType.status).toBe(201);
+    // building/floor/equipment (PR #80) تمر وتُحفظ، وطابق خارج النطاق 422.
+    const withBuilding = await handlers.collection.POST(
+      req("POST", { ...VALID_INPUT.rooms, code: "A-102", floor: -1 }),
+    );
+    expect(withBuilding.status).toBe(201);
+    expect((await withBuilding.json()).data).toMatchObject({
+      building: "المبنى الرئيسي",
+      floor: -1,
+      equipment: "جهاز عرض",
+    });
+    const badFloor = await handlers.collection.POST(
+      req("POST", { ...VALID_INPUT.rooms, code: "A-103", floor: 500 }),
+    );
+    expect(badFloor.status).toBe(422);
   });
 });

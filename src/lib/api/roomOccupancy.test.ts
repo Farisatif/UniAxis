@@ -45,6 +45,13 @@ describe("GET /api/rooms/occupancy", () => {
     expect(body.data.rooms).toEqual([
       { room_id: "room-it", todayCount: 1, weekCount: 1, level: "light" },
     ]);
+    // شبكة الأسبوع من المحاضرات نفسها: الأربعاء صباحًا محاضرة واحدة.
+    expect(body.data.weeklyGrid.totalWeek).toBe(1);
+    expect(body.data.weeklyGrid.days[3]).toMatchObject({
+      label: "الأربعاء",
+      periods: { morning: 1, noon: 0, evening: 0 },
+      total: 1,
+    });
   });
 
   it("بلا منحة halls:view يعيد 403 ولا يجلب شيئًا", async () => {
@@ -117,6 +124,7 @@ describe("GET /api/rooms/occupancy", () => {
     expect(body.data.rooms).toEqual([
       { room_id: "room-it", todayCount: null, weekCount: null, level: "unknown" },
     ]);
+    expect(body.data.weeklyGrid).toBeNull();
   });
 
   it("بلا جلسة (المخوِّل الافتراضي) يعيد 401", async () => {

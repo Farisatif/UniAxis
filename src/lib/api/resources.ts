@@ -208,8 +208,12 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
   {
     // القاعات والمعامل — مهمة «القاعات والمعامل» (30 ديسمبر 2026).
     // الجدول الحي public.rooms: id/department_id/code/name/capacity/
-    // room_type/status؛ room_status: active/inactive/maintenance،
-    // وroom_type نص حر (classroom في البذرة) فلا enum يقيّده.
+    // room_type/status، وأعمدة building/floor/equipment من خدمة
+    // القاعات المدموجة (PR #80، ترحيل supabase/22_rooms.sql)؛
+    // room_status: active/inactive/maintenance، وroom_type نص حر
+    // (classroom في البذرة) فلا enum يقيّده. الأعمدة الثلاثة
+    // optionalColumn: إن غابت في بيئة ما يتراجع المستودع للأساسية
+    // بدل كسر القائمة (انظر resourceRepository.ts).
     path: "rooms",
     table: "rooms",
     label: "القاعة",
@@ -226,6 +230,26 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
         label: "السعة",
       },
       { name: "room_type", type: "string", label: "نوع القاعة" },
+      {
+        name: "building",
+        type: "string",
+        optionalColumn: true,
+        label: "المبنى",
+      },
+      {
+        name: "floor",
+        type: "number",
+        min: -10,
+        max: 200,
+        optionalColumn: true,
+        label: "الطابق",
+      },
+      {
+        name: "equipment",
+        type: "string",
+        optionalColumn: true,
+        label: "التجهيزات",
+      },
       {
         name: "status",
         type: "enum",
