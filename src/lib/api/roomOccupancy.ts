@@ -24,6 +24,7 @@ import { successResponse, withErrorHandler } from "@/lib/errors/error-handler";
 import { getAdminClient } from "@/lib/supabase/admin";
 import {
   buildRoomOccupancy,
+  buildWeeklyOccupancyGrid,
   dayWeekWindow,
   type ApiLecture,
   type ApiRoom,
@@ -115,6 +116,9 @@ export function createRoomOccupancyHandler(deps: RoomOccupancyDeps = {}) {
       generatedAt: at.toISOString(),
       occupancyAvailable: lectures !== null,
       rooms: buildRoomOccupancy(visible, lectures, at),
+      // شبكة الأسبوع (أيام × صباح/ظهر/مساء) من المحاضرات نفسها
+      // وللقاعات المرئية حصرًا؛ null عند تعذر الجلب لا أصفار.
+      weeklyGrid: buildWeeklyOccupancyGrid(lectures, at),
     });
   });
 }

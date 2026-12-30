@@ -56,6 +56,49 @@ async function courseDepartments(
   return out;
 }
 
+async function sectionDepartments(
+  client: SupabaseClient,
+  sectionIds: readonly string[],
+): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (sectionIds.length === 0) return out;
+  const { data, error } = await client
+    .from("course_sections")
+    .select("id,course_id")
+    .in("id", [...sectionIds]);
+  if (error) throw error;
+  const courseOf = new Map<string, string | null>();
+  for (const row of (data ?? []) as Row[]) {
+    const id = stringOf(row.id);
+    if (id) courseOf.set(id, stringOf(row.course_id));
+  }
+  const byCourse = await courseDepartments(client, [
+    ...new Set([...courseOf.values()].filter((v): v is string => v !== null)),
+  ]);
+  for (const [sectionId, courseId] of courseOf) {
+    out.set(sectionId, courseId ? (byCourse.get(courseId) ?? null) : null);
+  }
+  return out;
+}
+
+async function roomDepartments(
+  client: SupabaseClient,
+  roomIds: readonly string[],
+): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (roomIds.length === 0) return out;
+  const { data, error } = await client
+    .from("rooms")
+    .select("id,department_id")
+    .in("id", [...roomIds]);
+  if (error) throw error;
+  for (const row of (data ?? []) as Row[]) {
+    const id = stringOf(row.id);
+    if (id) out.set(id, stringOf(row.department_id));
+  }
+  return out;
+}
+
 async function userDepartments(
   client: SupabaseClient,
   userIds: readonly string[],
@@ -105,6 +148,33 @@ export function createDepartmentResolver(
         }
         return out;
       }
+      case "exams":
+      case "exam-allocations": {
+        const sectionIds = [
+          ...new Set(rows.map((row) => stringOf(row.section_id)).filter((id) => id !== null)),
+        ] as string[];
+        const bySection = await sectionDepartments(client(), sectionIds);
+        for (const row of rows) {
+          const sectionId = stringOf(row.section_id);
+          out.set(row.id, {
+            departmentIds: [sectionId ? (bySection.get(sectionId) ?? null) : null],
+          });
+        }
+        return out;
+      }
+      case "room-bookings": {
+        const roomIds = [
+          ...new Set(rows.map((row) => stringOf(row.room_id)).filter((id) => id !== null)),
+        ] as string[];
+        const byRoom = await roomDepartments(client(), roomIds);
+        for (const row of rows) {
+          const roomId = stringOf(row.room_id);
+          out.set(row.id, {
+            departmentIds: [roomId ? (byRoom.get(roomId) ?? null) : null],
+          });
+        }
+        return out;
+      }
       case "students":
       case "users": {
         const userIdOf = (row: ResourceRow) =>
@@ -143,6 +213,18 @@ export function createReferenceDepartmentResolver(
       if (!courseId) return null;
       const byCourse = await courseDepartments(client(), [courseId]);
       return { departmentIds: [byCourse.get(courseId) ?? null] };
+    }
+    if (spec.path === "exams" || spec.path === "exam-allocations") {
+      const sectionId = stringOf(fields.section_id);
+      if (!sectionId) return null;
+      const bySection = await sectionDepartments(client(), [sectionId]);
+      return { departmentIds: [bySection.get(sectionId) ?? null] };
+    }
+    if (spec.path === "room-bookings") {
+      const roomId = stringOf(fields.room_id);
+      if (!roomId) return null;
+      const byRoom = await roomDepartments(client(), [roomId]);
+      return { departmentIds: [byRoom.get(roomId) ?? null] };
     }
     if (spec.path === "students") {
       const userId = stringOf(fields.user_id);

@@ -2,9 +2,12 @@
 
 /**
  * شاشة القاعات والمعامل — مهمة «القاعات والمعامل» (30 ديسمبر 2026).
- * الربط حي: GET/POST/PATCH/DELETE على /api/rooms، والأقسام من
+ * الربط حي: GET/POST/PATCH/DELETE على /api/rooms (بما فيه
+ * building/floor/equipment من خدمة PR #80)، والأقسام من
  * /api/departments، والإشغال من /api/rooms/occupancy (عدّ محاضرات
- * اليوم والأسبوع من lectures الحية بصلاحية halls:view) — وكلها
+ * اليوم والأسبوع وشبكة أيام×فترات من lectures الحية بصلاحية
+ * halls:view) والحجز اليدوي على /api/room-bookings بفحص تعارض
+ * خادمي — وكلها
  * مقيدة بنطاق قسم المستخدم خادميًا. لا بيانات تجريبية؛ غياب الجلسة
  * أو 401/403 رسالة صريحة، وتعذّر الإشغال وحده يعرض «غير متاح» في
  * عموده دون كسر القائمة ولا أصفار مخترعة.
@@ -17,10 +20,13 @@ import {
   filterRooms,
   isDuplicateRoomCode,
   joinRooms,
+  roomBuildings,
+  roomEquipmentValues,
   roomTypeLabel,
   roomTypes,
   roomsOverview,
   validateRoomForm,
+  DAY_PERIODS,
   ROOM_LOAD_LABELS,
   ROOM_STATUS_LABELS,
   ROOM_TYPE_LABELS,
@@ -28,10 +34,15 @@ import {
   type ApiRoom,
   type RoomOccupancy,
   type RoomRow,
+  type WeeklyOccupancyGrid,
 } from "@/lib/rooms/roomView";
 
 type OccupancyState =
-  | { kind: "available"; byRoom: Record<string, RoomOccupancy> }
+  | {
+      kind: "available";
+      byRoom: Record<string, RoomOccupancy>;
+      weeklyGrid: WeeklyOccupancyGrid | null;
+    }
   | { kind: "unavailable"; reason: string };
 
 type LoadState =
@@ -50,6 +61,7 @@ interface OccupancyResponse {
   generatedAt: string;
   occupancyAvailable: boolean;
   rooms: RoomOccupancy[];
+  weeklyGrid: WeeklyOccupancyGrid | null;
 }
 
 const EMPTY = {
@@ -59,6 +71,9 @@ const EMPTY = {
   capacity: "",
   room_type: "classroom",
   status: "active",
+  building: "",
+  floor: "",
+  equipment: "",
 };
 const inputClass = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
 
@@ -85,6 +100,7 @@ async function loadOccupancy(token: string): Promise<OccupancyState> {
     return {
       kind: "available",
       byRoom: Object.fromEntries(data.rooms.map((o) => [o.room_id, o])),
+      weeklyGrid: data.weeklyGrid ?? null,
     };
   } catch (e) {
     const s = (e as { status?: number }).status;
@@ -104,12 +120,16 @@ export default function RoomsPage() {
   const [dept, setDept] = useState("");
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
+  const [building, setBuilding] = useState("");
+  const [minCapacity, setMinCapacity] = useState("");
+  const [equipment, setEquipment] = useState("");
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [booking, setBooking] = useState({ room_id: "", starts_at: "", ends_at: "" });
 
   const load = useCallback(async () => {
     const session = getSession();
@@ -150,8 +170,14 @@ export default function RoomsPage() {
         departmentId: dept || null,
         roomType: type || null,
         status: status || null,
+        building: building || null,
+        minCapacity:
+          minCapacity.trim() !== "" && Number.isFinite(Number(minCapacity))
+            ? Number(minCapacity)
+            : null,
+        equipment: equipment || null,
       }),
-    [rows, query, dept, type, status],
+    [rows, query, dept, type, status, building, minCapacity, equipment],
   );
   const occupancyRows = useMemo(
     () =>
@@ -162,6 +188,8 @@ export default function RoomsPage() {
   );
   const overview = roomsOverview(rows, occupancyRows);
   const types = useMemo(() => roomTypes(rows), [rows]);
+  const buildings = useMemo(() => roomBuildings(rows), [rows]);
+  const equipmentValues = useMemo(() => roomEquipmentValues(rows), [rows]);
 
   async function save() {
     const session = getSession();
@@ -186,6 +214,9 @@ export default function RoomsPage() {
       };
       if (form.capacity.trim()) payload.capacity = Number(form.capacity);
       if (form.room_type.trim()) payload.room_type = form.room_type.trim();
+      if (form.building.trim()) payload.building = form.building.trim();
+      if (form.floor.trim()) payload.floor = Number(form.floor);
+      if (form.equipment.trim()) payload.equipment = form.equipment.trim();
       if (editingId)
         await api(`/api/rooms/${editingId}`, session.token, {
           method: "PATCH",
@@ -202,6 +233,38 @@ export default function RoomsPage() {
       await load();
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "تعذّر الحفظ.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** حجز يدوي: الخادم يرفض التداخل مع اختبار أو حجز قائم برسالة عربية. */
+  async function bookRoom() {
+    const session = getSession();
+    if (!session) {
+      setState({ kind: "no-session" });
+      return;
+    }
+    if (!booking.room_id || !booking.starts_at || !booking.ends_at) {
+      setMessage("اختر القاعة ووقتي بداية الحجز ونهايته.");
+      return;
+    }
+    setSaving(true);
+    setMessage(null);
+    try {
+      await api("/api/room-bookings", session.token, {
+        method: "POST",
+        body: JSON.stringify({
+          room_id: booking.room_id,
+          starts_at: new Date(booking.starts_at).toISOString(),
+          ends_at: new Date(booking.ends_at).toISOString(),
+          status: "confirmed",
+        }),
+      });
+      setBooking({ room_id: "", starts_at: "", ends_at: "" });
+      setMessage("تم حجز القاعة دون تعارض مع اختبار أو حجز قائم.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "تعذّر الحجز.");
     } finally {
       setSaving(false);
     }
@@ -294,11 +357,11 @@ export default function RoomsPage() {
       )}
 
       <section className="mt-6 rounded-xl bg-white p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <input
             className={inputClass}
             type="search"
-            placeholder="بحث بالرمز أو الاسم أو القسم أو النوع"
+            placeholder="بحث بالرمز أو الاسم أو القسم أو النوع أو المبنى أو التجهيزات"
             aria-label="بحث"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -342,6 +405,42 @@ export default function RoomsPage() {
               </option>
             ))}
           </select>
+          <select
+            className={inputClass}
+            aria-label="فلتر المبنى"
+            value={building}
+            onChange={(e) => setBuilding(e.target.value)}
+          >
+            <option value="">كل المباني</option>
+            {buildings.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+          <input
+            className={inputClass}
+            type="number"
+            min={1}
+            aria-label="سعة دنيا"
+            placeholder="سعة دنيا (مثال 40)"
+            value={minCapacity}
+            onChange={(e) => setMinCapacity(e.target.value)}
+          />
+          <input
+            className={inputClass}
+            type="search"
+            aria-label="فلتر التجهيزات"
+            placeholder="تجهيزات (مثال: جهاز عرض)"
+            list="room-equipment-values"
+            value={equipment}
+            onChange={(e) => setEquipment(e.target.value)}
+          />
+          <datalist id="room-equipment-values">
+            {equipmentValues.map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
         </div>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-right text-sm">
@@ -350,6 +449,8 @@ export default function RoomsPage() {
                 <th className="py-2">القاعة</th>
                 <th className="py-2">القسم</th>
                 <th className="py-2">النوع</th>
+                <th className="py-2">المبنى / الطابق</th>
+                <th className="py-2">التجهيزات</th>
                 <th className="py-2">السعة</th>
                 <th className="py-2">الحالة</th>
                 <th className="py-2">الإشغال (اليوم/الأسبوع)</th>
@@ -370,6 +471,11 @@ export default function RoomsPage() {
                     </td>
                     <td className="py-2">{row.departmentLabel}</td>
                     <td className="py-2">{roomTypeLabel(row.room_type)}</td>
+                    <td className="py-2">
+                      {row.building?.trim() ? row.building : "—"}
+                      {row.floor !== null && row.floor !== undefined ? ` / طابق ${row.floor}` : ""}
+                    </td>
+                    <td className="py-2">{row.equipment?.trim() ? row.equipment : "—"}</td>
                     <td className="py-2">{row.capacity ?? "—"}</td>
                     <td className="py-2">
                       {ROOM_STATUS_LABELS[row.status ?? "active"] ?? row.status}
@@ -414,6 +520,9 @@ export default function RoomsPage() {
                                 capacity: row.capacity?.toString() ?? "",
                                 room_type: row.room_type ?? "",
                                 status: row.status ?? "active",
+                                building: row.building ?? "",
+                                floor: row.floor?.toString() ?? "",
+                                equipment: row.equipment ?? "",
                               });
                             }}
                           >
@@ -434,7 +543,7 @@ export default function RoomsPage() {
               })}
               {visible.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-6 text-center text-slate-500">
+                  <td colSpan={9} className="py-6 text-center text-slate-500">
                     {rows.length === 0
                       ? "لا قاعات في نطاق قسمك بعد — أنشئ أول قاعة من النموذج أسفله"
                       : "لا قاعات مطابقة للبحث والفلاتر"}
@@ -524,6 +633,41 @@ export default function RoomsPage() {
               ))}
             </select>
           </label>
+          <label className="text-sm">
+            المبنى (اختياري)
+            <input
+              className={inputClass}
+              list="room-buildings"
+              value={form.building}
+              onChange={(e) => setForm({ ...form, building: e.target.value })}
+            />
+            <datalist id="room-buildings">
+              {buildings.map((b) => (
+                <option key={b} value={b} />
+              ))}
+            </datalist>
+          </label>
+          <label className="text-sm">
+            الطابق (اختياري، السالب لقبو)
+            <input
+              className={inputClass}
+              type="number"
+              min={-10}
+              max={200}
+              value={form.floor}
+              onChange={(e) => setForm({ ...form, floor: e.target.value })}
+            />
+            {errors.floor && <span className="text-red-600">{errors.floor}</span>}
+          </label>
+          <label className="text-sm">
+            التجهيزات (اختياري، نص حر)
+            <input
+              className={inputClass}
+              placeholder="مثال: جهاز عرض، سبورة ذكية"
+              value={form.equipment}
+              onChange={(e) => setForm({ ...form, equipment: e.target.value })}
+            />
+          </label>
         </div>
         {message && <p className="mt-3 text-sm">{message}</p>}
         <div className="mt-4 flex gap-2">
@@ -548,6 +692,104 @@ export default function RoomsPage() {
               إلغاء التعديل
             </button>
           )}
+        </div>
+      </section>
+      <section className="mt-6 rounded-xl bg-white p-4 shadow-sm">
+        <h2 className="font-bold">الإشغال الأسبوعي (أيام × فترات)</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          عدّ محاضرات تبدأ في كل يوم وفترة (صباح 6–12، ظهر 12–17، مساء 17–22 بتوقيت اليمن) في قاعات
+          نطاقك المرئية، من lectures الحية — لكشف أيام الفراغ والازدحام. محاضرة تبدأ خارج الفترات
+          تُعدّ في مجموع يومها وتُذكر صراحة.
+        </p>
+        {state.occupancy.kind === "available" && state.occupancy.weeklyGrid ? (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-right text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2">اليوم</th>
+                  {DAY_PERIODS.map((period) => (
+                    <th key={period.key} className="py-2">
+                      {period.label}
+                    </th>
+                  ))}
+                  <th className="py-2">خارج الفترات</th>
+                  <th className="py-2">المجموع</th>
+                  <th className="py-2">الحالة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {state.occupancy.weeklyGrid.days.map((day) => (
+                  <tr
+                    key={day.dayIndex}
+                    className={`border-b border-slate-100 ${day.level === "crowded" ? "bg-amber-50" : ""}`}
+                  >
+                    <td className="py-2 font-medium">
+                      {day.label} <span className="text-slate-400">{day.date}</span>
+                    </td>
+                    {DAY_PERIODS.map((period) => (
+                      <td key={period.key} className="py-2">
+                        {day.periods[period.key]}
+                      </td>
+                    ))}
+                    <td className="py-2">{day.outsidePeriods}</td>
+                    <td className="py-2 font-bold">{day.total}</td>
+                    <td className="py-2">{ROOM_LOAD_LABELS[day.level]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs text-slate-500">
+              مجموع محاضرات الأسبوع في قاعاتك المرئية: {state.occupancy.weeklyGrid.totalWeek}
+            </p>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-amber-800">
+            شبكة الإشغال الأسبوعي غير متاحة الآن — لا تُعرض أصفار مخترعة.
+          </p>
+        )}
+      </section>
+      <section className="mt-6 rounded-xl bg-white p-4 shadow-sm">
+        <h2 className="font-bold">حجز قاعة يدويًا</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          يُفحص قبل الحفظ عدم وجود اختبار أو حجز متداخل في القاعة نفسها والوقت نفسه، ويُرفض التداخل
+          برسالة واضحة.
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <select
+            className={inputClass}
+            aria-label="قاعة الحجز"
+            value={booking.room_id}
+            onChange={(e) => setBooking({ ...booking, room_id: e.target.value })}
+          >
+            <option value="">اختر القاعة</option>
+            {rows.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.code} — {r.name}
+              </option>
+            ))}
+          </select>
+          <input
+            className={inputClass}
+            type="datetime-local"
+            aria-label="بداية الحجز"
+            value={booking.starts_at}
+            onChange={(e) => setBooking({ ...booking, starts_at: e.target.value })}
+          />
+          <input
+            className={inputClass}
+            type="datetime-local"
+            aria-label="نهاية الحجز"
+            value={booking.ends_at}
+            onChange={(e) => setBooking({ ...booking, ends_at: e.target.value })}
+          />
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void bookRoom()}
+            className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+          >
+            حجز القاعة
+          </button>
         </div>
       </section>
     </main>

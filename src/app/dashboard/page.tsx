@@ -125,6 +125,12 @@ export default function DashboardPage() {
               الشعب
             </a>
             <a
+              href="/doctor-assignments"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              تكليف الدكاترة
+            </a>
+            <a
               href="/students"
               className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
             >
@@ -139,6 +145,13 @@ export default function DashboardPage() {
             الجدول الدراسي والمقررات والحضور تُربط بقاعدة البيانات الحية مع تفعيل RLS في مهمة لوحة
             الطالب (الفصل السادس) — لا تُعرض هنا أرقام تجريبية على أنها حقيقية.
           </p>
+        </section>
+
+        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <h2 className="text-lg font-semibold text-white mb-3">الاختبارات</h2>
+          <a href="/exams" className="text-blue-400 underline">
+            جدولة الاختبارات وكشف تعارضاتها
+          </a>
         </section>
 
         <OfflineOperationsPanel />

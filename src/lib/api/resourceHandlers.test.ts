@@ -37,6 +37,20 @@ const VALID_INPUT: Record<string, Record<string, unknown>> = {
     status: "active",
   },
   sections: { course_id: "course-1", term_id: "term-1", section_code: "105", status: "active" },
+  exams: {
+    section_id: "section-1",
+    title: "اختبار نصفي",
+    starts_at: "2026-12-31T10:00:00+03:00",
+    ends_at: "2026-12-31T12:00:00+03:00",
+    status: "scheduled",
+  },
+  "exam-allocations": {
+    exam_id: "exam-1",
+    section_id: "section-1",
+    room_id: "room-1",
+    allocated_students: 30,
+    room_capacity: 40,
+  },
   students: { user_id: "user-1", student_number: "2024001", academic_status: "active" },
   rooms: {
     department_id: "dept-1",
@@ -45,6 +59,15 @@ const VALID_INPUT: Record<string, Record<string, unknown>> = {
     capacity: 60,
     room_type: "classroom",
     status: "active",
+    building: "المبنى الرئيسي",
+    floor: 1,
+    equipment: "جهاز عرض",
+  },
+  "room-bookings": {
+    room_id: "room-1",
+    starts_at: "2026-12-31T10:00:00+03:00",
+    ends_at: "2026-12-31T12:00:00+03:00",
+    status: "confirmed",
   },
   users: { full_name: "طالب تجريبي", email: "student@example.edu", status: "active" },
 };
@@ -293,5 +316,19 @@ describe("تدقيق كتابات القاعات (rooms.created/updated/deleted)
       req("POST", { ...VALID_INPUT.rooms, room_type: "anatomy_theatre" }),
     );
     expect(freeType.status).toBe(201);
+    // building/floor/equipment (PR #80) تمر وتُحفظ، وطابق خارج النطاق 422.
+    const withBuilding = await handlers.collection.POST(
+      req("POST", { ...VALID_INPUT.rooms, code: "A-102", floor: -1 }),
+    );
+    expect(withBuilding.status).toBe(201);
+    expect((await withBuilding.json()).data).toMatchObject({
+      building: "المبنى الرئيسي",
+      floor: -1,
+      equipment: "جهاز عرض",
+    });
+    const badFloor = await handlers.collection.POST(
+      req("POST", { ...VALID_INPUT.rooms, code: "A-103", floor: 500 }),
+    );
+    expect(badFloor.status).toBe(422);
   });
 });

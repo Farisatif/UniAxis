@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   buildRoomOccupancy,
+  buildWeeklyOccupancyGrid,
+  classifyDayLoad,
   classifyRoomLoad,
   countRoomLectures,
   dayWeekWindow,
   filterRooms,
   isDuplicateRoomCode,
   joinRooms,
+  roomBuildings,
+  roomEquipmentValues,
   roomTypeLabel,
   roomTypes,
   roomsOverview,
@@ -31,6 +35,9 @@ const ROOMS: ApiRoom[] = [
     capacity: 120,
     room_type: "classroom",
     status: "active",
+    building: "المبنى الرئيسي",
+    floor: 1,
+    equipment: "جهاز عرض، سبورة ذكية",
   },
   {
     id: "room-2",
@@ -40,6 +47,9 @@ const ROOMS: ApiRoom[] = [
     capacity: 30,
     room_type: "computer_lab",
     status: "maintenance",
+    building: "مبنى المعامل",
+    floor: 2,
+    equipment: "أجهزة حاسوب، شبكة",
   },
   {
     id: "room-3",
@@ -172,5 +182,86 @@ describe("إشغال القاعات من المحاضرات", () => {
       crowded: null,
     });
     expect(roomsOverview(joinRooms([ROOMS[2]], DEPARTMENTS)).totalCapacity).toBeNull();
+  });
+});
+
+describe("فلاتر المبنى والسعة والتجهيزات", () => {
+  const rows = joinRooms(ROOMS, DEPARTMENTS);
+  it("مبنى بعينه وسعة دنيا وتجهيزات جزئية، مركبة معًا", () => {
+    expect(filterRooms(rows, { building: "مبنى المعامل" }).map((r) => r.id)).toEqual(["room-2"]);
+    expect(filterRooms(rows, { minCapacity: 50 }).map((r) => r.id)).toEqual(["room-1"]);
+    // سعة مجهولة (room-3) لا تطابق فلتر سعة — لا سعة مخترعة.
+    expect(filterRooms(rows, { minCapacity: 1 }).map((r) => r.id)).toEqual(["room-1", "room-2"]);
+    expect(filterRooms(rows, { equipment: "عرض" }).map((r) => r.id)).toEqual(["room-1"]);
+    expect(filterRooms(rows, { equipment: "حاسوب" }).map((r) => r.id)).toEqual(["room-2"]);
+    expect(
+      filterRooms(rows, { building: "المبنى الرئيسي", minCapacity: 100, equipment: "سبورة" }).map(
+        (r) => r.id,
+      ),
+    ).toEqual(["room-1"]);
+    expect(filterRooms(rows, { building: "المبنى الرئيسي", minCapacity: 200 })).toEqual([]);
+    // البحث النصي يشمل المبنى والتجهيزات أيضًا.
+    expect(filterRooms(rows, { query: "المعامل" }).map((r) => r.id)).toEqual(["room-2"]);
+  });
+  it("قوائم الفلتر من البيانات فعلًا", () => {
+    expect(roomBuildings(ROOMS)).toEqual(["المبنى الرئيسي", "مبنى المعامل"]);
+    expect(roomEquipmentValues(ROOMS)).toEqual(["أجهزة حاسوب، شبكة", "جهاز عرض، سبورة ذكية"]);
+  });
+  it("تحقق الطابق: صحيح ضمن -10..200 أو فارغ", () => {
+    const base = { department_id: "d", code: "A", name: "قاعة", capacity: "40" };
+    expect(validateRoomForm({ ...base, floor: "" })).toEqual({});
+    expect(validateRoomForm({ ...base, floor: "-1" })).toEqual({});
+    expect(validateRoomForm({ ...base, floor: "2.5" }).floor).toBeTruthy();
+    expect(validateRoomForm({ ...base, floor: "500" }).floor).toBeTruthy();
+  });
+});
+
+describe("شبكة الإشغال الأسبوعية (أيام × فترات)", () => {
+  it("توزع المحاضرات على اليوم والفترة بتوقيت اليمن وتستبعد الملغاة وخارج الأسبوع", () => {
+    const lectures: ApiLecture[] = [
+      // الأربعاء 30 ديسمبر: 05Z=08 محلي صباح، 10Z=13 ظهر، 15Z=18 مساء، 20Z=23 خارج الفترات.
+      { room_id: "room-1", starts_at: "2026-12-30T05:00:00.000Z", status: "scheduled" },
+      { room_id: "room-1", starts_at: "2026-12-30T10:00:00.000Z", status: "scheduled" },
+      { room_id: "room-2", starts_at: "2026-12-30T15:00:00.000Z", status: "scheduled" },
+      { room_id: "room-2", starts_at: "2026-12-30T20:00:00.000Z", status: "scheduled" },
+      { room_id: "room-1", starts_at: "2026-12-30T06:00:00.000Z", status: "cancelled" },
+      // الأحد 27 ديسمبر 05Z صباح.
+      { room_id: "room-1", starts_at: "2026-12-27T05:00:00.000Z", status: "completed" },
+      // خارج الأسبوع.
+      { room_id: "room-1", starts_at: "2026-12-20T05:00:00.000Z", status: "scheduled" },
+      { room_id: null, starts_at: "2026-12-30T05:00:00.000Z", status: "scheduled" },
+    ];
+    const grid = buildWeeklyOccupancyGrid(lectures, NOW);
+    expect(grid?.totalWeek).toBe(5);
+    expect(grid?.days.map((d) => d.label)).toEqual([
+      "الأحد",
+      "الاثنين",
+      "الثلاثاء",
+      "الأربعاء",
+      "الخميس",
+      "الجمعة",
+      "السبت",
+    ]);
+    expect(grid?.days[0]).toMatchObject({
+      date: "2026-12-27",
+      periods: { morning: 1, noon: 0, evening: 0 },
+      total: 1,
+      level: "light",
+    });
+    expect(grid?.days[3]).toMatchObject({
+      date: "2026-12-30",
+      periods: { morning: 1, noon: 1, evening: 1 },
+      outsidePeriods: 1,
+      total: 4,
+    });
+    expect(grid?.days[5]).toMatchObject({ total: 0, level: "free" });
+  });
+  it("null يعني غير متاح لا شبكة أصفار، وعتبات اليوم موثقة", () => {
+    expect(buildWeeklyOccupancyGrid(null, NOW)).toBeNull();
+    expect(buildWeeklyOccupancyGrid([], NOW)?.totalWeek).toBe(0);
+    expect(classifyDayLoad(0)).toBe("free");
+    expect(classifyDayLoad(5)).toBe("light");
+    expect(classifyDayLoad(6)).toBe("busy");
+    expect(classifyDayLoad(12)).toBe("crowded");
   });
 });

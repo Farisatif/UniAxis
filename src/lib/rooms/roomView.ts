@@ -1,7 +1,8 @@
 /**
  * منطق عرض القاعات والمعامل — مهمة «القاعات والمعامل»
  * (30 ديسمبر 2026). دوال نقية على نمط sections/sectionView.ts:
- * ربط القاعة بقسمها، بحث وفلاتر مركبة (نوع/حالة/قسم)، منع تكرار
+ * ربط القاعة بقسمها، بحث وفلاتر مركبة (قسم/نوع/حالة/مبنى/سعة
+ * دنيا/تجهيزات)، منع تكرار
  * رمز القاعة داخل القسم نفسه، وإشغال مشتق من صفوف lectures الحقيقية
  * (عدّ محاضرات اليوم والأسبوع لكل قاعة وتصنيف فراغ/ازدحام).
  *
@@ -24,6 +25,11 @@ export interface ApiRoom {
   capacity?: number | null;
   room_type?: string | null;
   status?: string | null;
+  /** من خدمة القاعات المدموجة PR #80 وترحيل 22_rooms.sql. */
+  building?: string | null;
+  floor?: number | null;
+  /** نص حر كما في الجدول الحي (equipment text). */
+  equipment?: string | null;
 }
 export interface ApiDepartment {
   id: string;
@@ -67,23 +73,43 @@ export interface RoomFilters {
   departmentId?: string | null;
   roomType?: string | null;
   status?: string | null;
+  /** مبنى بعينه (قيمة موجودة فعلًا في البيانات). */
+  building?: string | null;
+  /** سعة دنيا: قاعة بسعة مجهولة لا تطابق فلتر سعة — لا تُخترع لها سعة. */
+  minCapacity?: number | null;
+  /** بحث جزئي في نص التجهيزات الحر (غير حساس لحالة الأحرف). */
+  equipment?: string | null;
 }
 export function filterRooms(rows: readonly RoomRow[], f: RoomFilters): RoomRow[] {
   const q = (f.query ?? "").trim().toLowerCase();
+  const eq = (f.equipment ?? "").trim().toLowerCase();
   return rows.filter(
     (r) =>
       (!q ||
-        `${r.code} ${r.name} ${r.departmentLabel} ${roomTypeLabel(r.room_type)}`
+        `${r.code} ${r.name} ${r.departmentLabel} ${roomTypeLabel(r.room_type)} ${r.building ?? ""} ${r.equipment ?? ""}`
           .toLowerCase()
           .includes(q)) &&
       (!f.departmentId || r.department_id === f.departmentId) &&
       (!f.roomType || (r.room_type ?? "") === f.roomType) &&
-      (!f.status || (r.status ?? "active") === f.status),
+      (!f.status || (r.status ?? "active") === f.status) &&
+      (!f.building || (r.building ?? "").trim() === f.building) &&
+      (f.minCapacity === undefined ||
+        f.minCapacity === null ||
+        (typeof r.capacity === "number" && r.capacity >= f.minCapacity)) &&
+      (!eq || (r.equipment ?? "").toLowerCase().includes(eq)),
   );
 }
 /** الأنواع الموجودة فعلًا في القائمة (للفلتر) — لا قائمة مخترعة. */
 export function roomTypes(rows: readonly ApiRoom[]): string[] {
   return [...new Set(rows.map((r) => (r.room_type ?? "").trim()).filter(Boolean))].sort();
+}
+/** المباني الموجودة فعلًا في القائمة (للفلتر) — لا قائمة مخترعة. */
+export function roomBuildings(rows: readonly ApiRoom[]): string[] {
+  return [...new Set(rows.map((r) => (r.building ?? "").trim()).filter(Boolean))].sort();
+}
+/** قيم التجهيزات الموجودة فعلًا (اقتراحات بحث جزئي) — لا قائمة مخترعة. */
+export function roomEquipmentValues(rows: readonly ApiRoom[]): string[] {
+  return [...new Set(rows.map((r) => (r.equipment ?? "").trim()).filter(Boolean))].sort();
 }
 const norm = (v: string) => v.trim().toLowerCase();
 /** رمز القاعة فريد داخل قسمها (فحص واجهة؛ قيد قاعدة البيانات يحسم). */
@@ -104,6 +130,7 @@ export function validateRoomForm(form: {
   code: string;
   name: string;
   capacity: string;
+  floor?: string;
 }): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!form.department_id) errors.department_id = "اختر القسم.";
@@ -112,6 +139,11 @@ export function validateRoomForm(form: {
   if (form.capacity.trim() !== "") {
     const n = Number(form.capacity);
     if (!Number.isInteger(n) || n <= 0) errors.capacity = "السعة رقم موجب صحيح.";
+  }
+  if ((form.floor ?? "").trim() !== "") {
+    const n = Number(form.floor);
+    if (!Number.isInteger(n) || n < -10 || n > 200)
+      errors.floor = "الطابق رقم صحيح بين -10 و200 (السالب لقبو).";
   }
   return errors;
 }
@@ -256,4 +288,99 @@ export function roomsOverview(
     /** عدد المزدحمة؛ null حين الإشغال غير متاح. */
     crowded: occupancyRows ? occupancyRows.filter((o) => o.level === "crowded").length : null,
   };
+}
+
+/** أيام الأسبوع المحلي بدءًا بالأحد (مطابق dayWeekWindow). */
+export const WEEK_DAY_LABELS = [
+  "الأحد",
+  "الاثنين",
+  "الثلاثاء",
+  "الأربعاء",
+  "الخميس",
+  "الجمعة",
+  "السبت",
+] as const;
+export type DayPeriod = "morning" | "noon" | "evening";
+/**
+ * فترات اليوم المحلي بساعة البدء: صباح 06–12، ظهر 12–17،
+ * مساء 17–22. محاضرة تبدأ خارجها (ليلًا مثلًا) تُعدّ في مجموع
+ * يومها وفي outsidePeriods صراحة، لا تُحشر في فترة لا تنتمي لها.
+ * الحدود افتراض عرض موثق في docs/ROOMS_SERVICE.md.
+ */
+export const DAY_PERIODS: readonly {
+  key: DayPeriod;
+  label: string;
+  fromHour: number;
+  toHour: number;
+}[] = [
+  { key: "morning", label: "صباح (6–12)", fromHour: 6, toHour: 12 },
+  { key: "noon", label: "ظهر (12–17)", fromHour: 12, toHour: 17 },
+  { key: "evening", label: "مساء (17–22)", fromHour: 17, toHour: 22 },
+];
+export interface WeeklyOccupancyDay {
+  /** 0 الأحد … 6 السبت (محلي). */
+  dayIndex: number;
+  label: string;
+  /** تاريخ اليوم المحلي YYYY-MM-DD. */
+  date: string;
+  periods: Record<DayPeriod, number>;
+  /** محاضرات تبدأ خارج الفترات الثلاث في هذا اليوم. */
+  outsidePeriods: number;
+  total: number;
+  level: RoomLoadLevel;
+}
+export interface WeeklyOccupancyGrid {
+  days: WeeklyOccupancyDay[];
+  totalWeek: number;
+}
+/**
+ * تصنيف يوم من مجموع محاضرات القاعات المرئية فيه — عتبات عرض
+ * موثقة: 0 فارغ، 1–5 خفيف، 6–11 مشغول، 12+ مزدحم.
+ */
+export function classifyDayLoad(total: number): RoomLoadLevel {
+  if (total === 0) return "free";
+  if (total >= 12) return "crowded";
+  if (total >= 6) return "busy";
+  return "light";
+}
+/**
+ * شبكة إشغال أسبوعية (أيام × فترات) من صفوف lectures نفسها التي
+ * يعدّها countRoomLectures: الملغاة وبلا وقت صالح وخارج الأسبوع
+ * لا تُعدّ. lectures=null (تعذر الجلب) يعيد null — «غير متاح»
+ * صراحة لا شبكة أصفار كاذبة. العدّ بمحاضرات تبدأ في اليوم/الفترة
+ * بتوقيت اليمن، لا بساعات إشغال.
+ */
+export function buildWeeklyOccupancyGrid(
+  lectures: readonly ApiLecture[] | null,
+  now: Date,
+  offsetMinutes = YEMEN_OFFSET_MINUTES,
+): WeeklyOccupancyGrid | null {
+  if (!lectures) return null;
+  const w = dayWeekWindow(now, offsetMinutes);
+  const days: WeeklyOccupancyDay[] = WEEK_DAY_LABELS.map((label, dayIndex) => {
+    const local = new Date(w.weekStart + dayIndex * DAY_MS + offsetMinutes * 60_000);
+    return {
+      dayIndex,
+      label,
+      date: local.toISOString().slice(0, 10),
+      periods: { morning: 0, noon: 0, evening: 0 },
+      outsidePeriods: 0,
+      total: 0,
+      level: "free" as RoomLoadLevel,
+    };
+  });
+  for (const lecture of lectures) {
+    if (!lecture.room_id || isCancelled(lecture.status)) continue;
+    const start = lecture.starts_at ? Date.parse(lecture.starts_at) : NaN;
+    if (!Number.isFinite(start) || start < w.weekStart || start >= w.weekEnd) continue;
+    const dayIndex = Math.floor((start - w.weekStart) / DAY_MS);
+    const localHour = new Date(start + offsetMinutes * 60_000).getUTCHours();
+    const day = days[dayIndex];
+    day.total += 1;
+    const period = DAY_PERIODS.find((p) => localHour >= p.fromHour && localHour < p.toHour);
+    if (period) day.periods[period.key] += 1;
+    else day.outsidePeriods += 1;
+  }
+  for (const day of days) day.level = classifyDayLoad(day.total);
+  return { days, totalWeek: days.reduce((a, d) => a + d.total, 0) };
 }
