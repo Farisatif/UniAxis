@@ -77,9 +77,13 @@ export function createExamService(repo: ExamRepository) {
       if (!overlaps(candidate.startsAt, candidate.endsAt, other.startsAt, other.endsAt)) {
         continue;
       }
-      const sharedSection = candidate.sectionIds.some((s) => other.sectionIds.includes(s));
-      if (sharedSection) {
-        throw conflict("تعارض طالب: شعبة مشمولة لديها اختبار آخر في الوقت نفسه");
+      const [candidateStudents, otherStudents] = await Promise.all([
+        repo.listSectionStudentIds(candidate.sectionIds),
+        repo.listSectionStudentIds(other.sectionIds),
+      ]);
+      const sharedStudent = candidateStudents.some((st) => otherStudents.includes(st));
+      if (sharedStudent) {
+        throw conflict("تعارض طالب: طالب مسجل في شعبتين لديهما اختباران في الوقت نفسه");
       }
       const sharedRoom = candidate.roomIds.some((r) => other.roomIds.includes(r));
       if (sharedRoom) {

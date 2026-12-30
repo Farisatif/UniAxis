@@ -73,9 +73,21 @@ describe("examService", () => {
     const { repo } = makeRepo();
     const svc = createExamService(repo);
     await svc.createExam(base);
-    await expect(svc.createExam({ ...base, courseId: "c2", examType: "midterm" })).rejects.toThrow(
-      "تعارض طالب",
-    );
+    await expect(
+      svc.createExam({
+        ...base,
+        courseId: "c2",
+        sectionIds: ["s2"],
+        examType: "midterm",
+      }),
+    ).rejects.toThrow("تعارض طالب");
+    const ok = await svc.createExam({
+      ...base,
+      courseId: "c3",
+      sectionIds: ["s3"],
+      examType: "quiz",
+    });
+    expect(ok.exam.status).toBe("scheduled");
   });
 
   it("rejects room conflict with another exam and with a lecture", async () => {
@@ -86,7 +98,7 @@ describe("examService", () => {
       svc.createExam({
         ...base,
         courseId: "c2",
-        sectionIds: ["s2"],
+        sectionIds: ["s3"],
         examType: "midterm",
         roomIds: ["r1"],
       }),
