@@ -265,3 +265,100 @@ describe("شبكة الإشغال الأسبوعية (أيام × فترات)", 
     expect(classifyDayLoad(12)).toBe("crowded");
   });
 });
+
+import {
+  buildEquipmentRegistry,
+  buildRoomOccupancyDetails,
+  isDuplicateRoomInBuilding,
+  parseEquipment,
+  similarRooms,
+} from "./roomView";
+
+describe("فجوات رد فارس 20:49", () => {
+  it("تفرّد رمز القاعة داخل المبنى", () => {
+    expect(isDuplicateRoomInBuilding(ROOMS, { building: "المبنى الرئيسي", code: "a-101" })).toBe(
+      true,
+    );
+    expect(isDuplicateRoomInBuilding(ROOMS, { building: "مبنى آخر", code: "A-101" })).toBe(false);
+    expect(
+      isDuplicateRoomInBuilding(ROOMS, { building: "المبنى الرئيسي", code: "A-101" }, "room-1"),
+    ).toBe(false);
+  });
+
+  it("سجل تجهيزات: عناصر وحالتها ونقص وندرة", () => {
+    expect(parseEquipment("جهاز عرض، سبورة ذكية؛ شبكة")).toEqual([
+      "جهاز عرض",
+      "سبورة ذكية",
+      "شبكة",
+    ]);
+    const registry = buildEquipmentRegistry([
+      ...ROOMS,
+      {
+        id: "room-9",
+        department_id: "dept-it",
+        code: "C-1",
+        name: "قاعة بلا تجهيزات",
+        status: "active",
+        equipment: null,
+      },
+    ]);
+    const projector = registry.items.find((i) => i.name === "جهاز عرض");
+    expect(projector?.rooms.map((r) => r.code)).toContain("A-101");
+    expect(registry.items.some((i) => i.scarce)).toBe(true);
+    expect(registry.activeWithoutEquipment.map((r) => r.code)).toContain("C-1");
+  });
+
+  it("بدائل مشابهة نشطة بتجهيزات مشتركة", () => {
+    const alternatives = similarRooms(ROOMS[0], [
+      ...ROOMS,
+      {
+        id: "room-8",
+        department_id: "dept-it",
+        code: "A-102",
+        name: "قاعة مشابهة",
+        capacity: 130,
+        room_type: "classroom",
+        status: "active",
+        building: "المبنى الرئيسي",
+        equipment: "جهاز عرض",
+      },
+    ]);
+    expect(alternatives[0]?.room.code).toBe("A-102");
+    expect(alternatives[0]?.sharedEquipment).toContain("جهاز عرض");
+    expect(alternatives.every((a) => (a.room.status ?? "active") === "active")).toBe(true);
+  });
+
+  it("نسبة وساعات إشغال ومحاضرات مستقبلية وأقرب محاضرة", () => {
+    const lectures: ApiLecture[] = [
+      {
+        id: "lec-1",
+        room_id: "room-1",
+        starts_at: "2026-12-30T08:00:00.000Z",
+        ends_at: "2026-12-30T10:00:00.000Z",
+        status: "scheduled",
+      },
+      {
+        id: "lec-2",
+        room_id: "room-1",
+        starts_at: "2027-01-05T08:00:00.000Z",
+        ends_at: "2027-01-05T09:00:00.000Z",
+        status: "scheduled",
+      },
+      {
+        id: "lec-3",
+        room_id: "room-1",
+        starts_at: "2027-01-06T08:00:00.000Z",
+        ends_at: null,
+        status: "cancelled",
+      },
+    ];
+    const [detail] = buildRoomOccupancyDetails([{ id: "room-1" }], lectures, NOW);
+    expect(detail.weekHours).toBe(2);
+    expect(detail.occupancyPercent).toBe(1.8);
+    expect(detail.futureCount).toBe(2);
+    expect(detail.nextLecture?.id).toBe("lec-1");
+    const [unknown] = buildRoomOccupancyDetails([{ id: "room-1" }], null, NOW);
+    expect(unknown.weekHours).toBeNull();
+    expect(unknown.futureCount).toBeNull();
+  });
+});

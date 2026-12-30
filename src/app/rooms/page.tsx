@@ -17,7 +17,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSession } from "@/lib/auth/session";
 import {
+  buildEquipmentRegistry,
   filterRooms,
+  isDuplicateRoomInBuilding,
+  parseEquipment,
+  similarRooms,
   isDuplicateRoomCode,
   joinRooms,
   roomBuildings,
@@ -33,6 +37,7 @@ import {
   type ApiDepartment,
   type ApiRoom,
   type RoomOccupancy,
+  type RoomOccupancyDetail,
   type RoomRow,
   type WeeklyOccupancyGrid,
 } from "@/lib/rooms/roomView";
@@ -41,6 +46,7 @@ type OccupancyState =
   | {
       kind: "available";
       byRoom: Record<string, RoomOccupancy>;
+      details: Record<string, RoomOccupancyDetail>;
       weeklyGrid: WeeklyOccupancyGrid | null;
     }
   | { kind: "unavailable"; reason: string };
@@ -61,6 +67,7 @@ interface OccupancyResponse {
   generatedAt: string;
   occupancyAvailable: boolean;
   rooms: RoomOccupancy[];
+  details?: RoomOccupancyDetail[];
   weeklyGrid: WeeklyOccupancyGrid | null;
 }
 
@@ -100,6 +107,7 @@ async function loadOccupancy(token: string): Promise<OccupancyState> {
     return {
       kind: "available",
       byRoom: Object.fromEntries(data.rooms.map((o) => [o.room_id, o])),
+      details: Object.fromEntries((data.details ?? []).map((d) => [d.room_id, d])),
       weeklyGrid: data.weeklyGrid ?? null,
     };
   } catch (e) {
@@ -126,6 +134,7 @@ export default function RoomsPage() {
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmMaintenanceId, setConfirmMaintenanceId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -190,6 +199,7 @@ export default function RoomsPage() {
   const types = useMemo(() => roomTypes(rows), [rows]);
   const buildings = useMemo(() => roomBuildings(rows), [rows]);
   const equipmentValues = useMemo(() => roomEquipmentValues(rows), [rows]);
+  const registry = useMemo(() => buildEquipmentRegistry(rows), [rows]);
 
   async function save() {
     const session = getSession();
@@ -200,6 +210,9 @@ export default function RoomsPage() {
     const errs = validateRoomForm(form);
     if (isDuplicateRoomCode(rows, form, editingId ?? undefined)) {
       errs.code = "يوجد رمز قاعة مكرر داخل القسم نفسه.";
+    }
+    if (isDuplicateRoomInBuilding(rows, form, editingId ?? undefined)) {
+      errs.code = "يوجد رمز قاعة مكرر داخل المبنى نفسه.";
     }
     setErrors(errs);
     if (Object.keys(errs).length) return;
@@ -265,6 +278,34 @@ export default function RoomsPage() {
       setMessage("تم حجز القاعة دون تعارض مع اختبار أو حجز قائم.");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "تعذّر الحجز.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** إيقاف صيانة/إعادة تفعيل: PATCH حالة فقط، بلا نقل تلقائي للمحاضرات. */
+  async function setRoomStatus(row: RoomRow, status: string) {
+    const session = getSession();
+    if (!session) {
+      setState({ kind: "no-session" });
+      return;
+    }
+    setSaving(true);
+    setMessage(null);
+    try {
+      await api(`/api/rooms/${row.id}`, session.token, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setConfirmMaintenanceId(null);
+      setMessage(
+        status === "maintenance"
+          ? `أُوقفت القاعة ${row.code} للصيانة. المحاضرات المستقبلية لم تُنقل تلقائيًا — راجعها يدويًا.`
+          : `أُعيد تفعيل القاعة ${row.code} وصارت متاحة في قوائم الجدولة والحجز.`,
+      );
+      await load();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "تعذّر تغيير حالة القاعة.");
     } finally {
       setSaving(false);
     }
@@ -461,6 +502,10 @@ export default function RoomsPage() {
               {visible.map((row) => {
                 const occ =
                   state.occupancy.kind === "available" ? state.occupancy.byRoom[row.id] : undefined;
+                const detail =
+                  state.occupancy.kind === "available"
+                    ? state.occupancy.details[row.id]
+                    : undefined;
                 return (
                   <tr
                     key={row.id}
@@ -478,15 +523,76 @@ export default function RoomsPage() {
                     <td className="py-2">{row.equipment?.trim() ? row.equipment : "—"}</td>
                     <td className="py-2">{row.capacity ?? "—"}</td>
                     <td className="py-2">
-                      {ROOM_STATUS_LABELS[row.status ?? "active"] ?? row.status}
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                          (row.status ?? "active") === "active"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : row.status === "maintenance"
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-slate-200 text-slate-700"
+                        }`}
+                      >
+                        {ROOM_STATUS_LABELS[row.status ?? "active"] ?? row.status}
+                      </span>
+                      {occ && (
+                        <span className="mr-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-800">
+                          {ROOM_LOAD_LABELS[occ.level]}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2">
-                      {occ && occ.todayCount !== null && occ.weekCount !== null
-                        ? `${occ.todayCount}/${occ.weekCount} — ${ROOM_LOAD_LABELS[occ.level]}`
-                        : "غير متاح"}
+                      {occ && occ.todayCount !== null && occ.weekCount !== null ? (
+                        <>
+                          {occ.todayCount}/{occ.weekCount} محاضرة
+                          {detail && detail.weekHours !== null && (
+                            <>
+                              {" "}
+                              · {detail.weekHours} ساعة ({detail.occupancyPercent}٪)
+                            </>
+                          )}
+                          {detail?.nextLecture && (
+                            <span className="block text-xs text-slate-500">
+                              أقرب محاضرة:{" "}
+                              {new Date(detail.nextLecture.starts_at).toLocaleString("ar", {
+                                timeZone: "Asia/Aden",
+                              })}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        "غير متاح"
+                      )}
                     </td>
                     <td className="py-2">
-                      {confirmDeleteId === row.id ? (
+                      {confirmMaintenanceId === row.id ? (
+                        <>
+                          <span className="text-amber-800">
+                            إيقاف {row.code} للصيانة؟
+                            {detail && detail.futureCount !== null
+                              ? ` لها ${detail.futureCount} محاضرة مستقبلية خلال 30 يومًا ستتأثر ولن تُنقل تلقائيًا.`
+                              : " تعذّر عدّ محاضراتها المستقبلية الآن."}
+                            {similarRooms(row, rows).length > 0 &&
+                              ` بدائل مشابهة: ${similarRooms(row, rows)
+                                .map((a) => a.room.code)
+                                .join("، ")}.`}{" "}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={saving}
+                            className="rounded-lg bg-amber-600 px-3 py-1 text-white disabled:opacity-50"
+                            onClick={() => void setRoomStatus(row, "maintenance")}
+                          >
+                            تأكيد الإيقاف
+                          </button>{" "}
+                          <button
+                            type="button"
+                            className="rounded-lg bg-slate-100 px-3 py-1"
+                            onClick={() => setConfirmMaintenanceId(null)}
+                          >
+                            إلغاء
+                          </button>
+                        </>
+                      ) : confirmDeleteId === row.id ? (
                         <>
                           <span className="text-red-700">حذف {row.code} نهائيًا؟ </span>
                           <button
@@ -528,6 +634,24 @@ export default function RoomsPage() {
                           >
                             تعديل
                           </button>{" "}
+                          {(row.status ?? "active") === "active" ? (
+                            <button
+                              type="button"
+                              className="rounded-lg bg-amber-50 px-3 py-1 text-amber-800"
+                              onClick={() => setConfirmMaintenanceId(row.id)}
+                            >
+                              إيقاف للصيانة
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={saving}
+                              className="rounded-lg bg-emerald-50 px-3 py-1 text-emerald-800 disabled:opacity-50"
+                              onClick={() => void setRoomStatus(row, "active")}
+                            >
+                              إعادة تفعيل
+                            </button>
+                          )}{" "}
                           <button
                             type="button"
                             className="rounded-lg bg-red-50 px-3 py-1 text-red-700"
@@ -693,6 +817,48 @@ export default function RoomsPage() {
             </button>
           )}
         </div>
+      </section>
+      <section className="mt-6 rounded-xl bg-white p-4 shadow-sm">
+        <h2 className="font-bold">سجل التجهيزات</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          كل تجهيز مسجل والقاعات التي تحمله وحالتها، من نص التجهيزات الحر القائم. فلتر التجهيزات
+          أعلى القائمة يصفّي القاعات به.
+        </p>
+        {registry.activeWithoutEquipment.length > 0 && (
+          <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            تنبيه نقص: قاعات نشطة بلا تجهيزات مسجلة:{" "}
+            {registry.activeWithoutEquipment.map((r) => r.code).join("، ")}.
+          </p>
+        )}
+        {registry.items.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">لا تجهيزات مسجلة في قاعات نطاقك بعد.</p>
+        ) : (
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {registry.items.map((item) => (
+              <li key={item.name} className="rounded-lg bg-slate-50 p-3 text-sm">
+                <span className="font-bold">{item.name}</span>{" "}
+                <span className="text-slate-500">({item.rooms.length} قاعة)</span>
+                {item.scarce && (
+                  <span className="mr-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                    تجهيز وحيد — نقص عند إيقاف قاعته
+                  </span>
+                )}
+                <span className="block text-xs text-slate-600">
+                  {item.rooms
+                    .map((r) => `${r.code} (${ROOM_STATUS_LABELS[r.status] ?? r.status})`)
+                    .join("، ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-2 text-xs text-slate-500">
+          تجهيزات كل قاعة كما سُجلت:{" "}
+          {rows
+            .filter((r) => parseEquipment(r.equipment).length > 0)
+            .map((r) => `${r.code}: ${parseEquipment(r.equipment).join(" + ")}`)
+            .join("؛ ") || "لا شيء مسجل بعد"}
+        </p>
       </section>
       <section className="mt-6 rounded-xl bg-white p-4 shadow-sm">
         <h2 className="font-bold">الإشغال الأسبوعي (أيام × فترات)</h2>

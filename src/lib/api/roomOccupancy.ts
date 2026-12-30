@@ -24,6 +24,7 @@ import { successResponse, withErrorHandler } from "@/lib/errors/error-handler";
 import { getAdminClient } from "@/lib/supabase/admin";
 import {
   buildRoomOccupancy,
+  buildRoomOccupancyDetails,
   buildWeeklyOccupancyGrid,
   dayWeekWindow,
   type ApiLecture,
@@ -61,7 +62,7 @@ async function liveListLectures(
   if (roomIds.length === 0) return [];
   const { data, error } = await getAdminClient()
     .from("lectures")
-    .select("room_id,starts_at,ends_at,status")
+    .select("id,room_id,starts_at,ends_at,status")
     .in("room_id", [...roomIds])
     .gte("starts_at", fromIso)
     .lt("starts_at", toIso);
@@ -106,7 +107,7 @@ export function createRoomOccupancyHandler(deps: RoomOccupancyDeps = {}) {
       lectures = await listLectures(
         visible.map((r) => r.id),
         new Date(window.weekStart).toISOString(),
-        new Date(window.weekEnd).toISOString(),
+        new Date(at.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       );
     } catch {
       // تعذر جلب المحاضرات: إشغال «غير متاح» صريح لا أصفار مخترعة.
@@ -119,6 +120,8 @@ export function createRoomOccupancyHandler(deps: RoomOccupancyDeps = {}) {
       // شبكة الأسبوع (أيام × صباح/ظهر/مساء) من المحاضرات نفسها
       // وللقاعات المرئية حصرًا؛ null عند تعذر الجلب لا أصفار.
       weeklyGrid: buildWeeklyOccupancyGrid(lectures, at),
+      // نسبة/ساعات وأقرب محاضرة وعدّ مستقبلي 30 يومًا لتنبيه الصيانة.
+      details: buildRoomOccupancyDetails(visible, lectures, at),
     });
   });
 }

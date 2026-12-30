@@ -150,6 +150,7 @@ export function validateRoomForm(form: {
 
 /** صف محاضرة كما يصل من lectures (الحقول اللازمة للإشغال فقط). */
 export interface ApiLecture {
+  id?: string | null;
   room_id?: string | null;
   starts_at?: string | null;
   ends_at?: string | null;
@@ -383,4 +384,160 @@ export function buildWeeklyOccupancyGrid(
   }
   for (const day of days) day.level = classifyDayLoad(day.total);
   return { days, totalWeek: days.reduce((a, d) => a + d.total, 0) };
+}
+
+/** رمز القاعة فريد داخل مبناها أيضًا (رد فارس 20:49) — فحص واجهة. */
+export function isDuplicateRoomInBuilding(
+  rows: readonly ApiRoom[],
+  candidate: { building?: string | null; code: string },
+  excludeId?: string,
+): boolean {
+  const building = norm(candidate.building ?? "");
+  if (!building) return false;
+  return rows.some(
+    (r) =>
+      r.id !== excludeId &&
+      norm(r.building ?? "") === building &&
+      norm(r.code) === norm(candidate.code),
+  );
+}
+
+/** تفكيك نص التجهيزات الحر إلى عناصر (فواصل عربية/إنجليزية/أسطر). */
+export function parseEquipment(text: string | null | undefined): string[] {
+  return [
+    ...new Set(
+      (text ?? "")
+        .split(/[،,؛;/\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+export interface EquipmentRegistryItem {
+  name: string;
+  /** القاعات التي تحمل هذا التجهيز (رمز + حالة). */
+  rooms: { id: string; code: string; status: string }[];
+  /** تجهيز في قاعة واحدة فقط = نقطة نقص/خطر عند إيقافها. */
+  scarce: boolean;
+}
+export interface EquipmentRegistry {
+  items: EquipmentRegistryItem[];
+  /** قاعات نشطة بلا أي تجهيزات مسجلة — تنبيه نقص صريح. */
+  activeWithoutEquipment: { id: string; code: string }[];
+}
+/** سجل تجهيزات تفصيلي من النص الحر القائم — لا جدول جديد مخترع. */
+export function buildEquipmentRegistry(rows: readonly ApiRoom[]): EquipmentRegistry {
+  const byName = new Map<string, EquipmentRegistryItem>();
+  const activeWithoutEquipment: { id: string; code: string }[] = [];
+  for (const room of rows) {
+    const items = parseEquipment(room.equipment);
+    if (items.length === 0 && (room.status ?? "active") === "active") {
+      activeWithoutEquipment.push({ id: room.id, code: room.code });
+    }
+    for (const name of items) {
+      const item = byName.get(name.toLowerCase()) ?? { name, rooms: [], scarce: false };
+      item.rooms.push({ id: room.id, code: room.code, status: room.status ?? "active" });
+      byName.set(name.toLowerCase(), item);
+    }
+  }
+  const items = [...byName.values()]
+    .map((i) => ({ ...i, scarce: i.rooms.length === 1 }))
+    .sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  return { items, activeWithoutEquipment };
+}
+
+/**
+ * بدائل مشابهة لقاعة (عند إيقافها/نقص تجهيزها): نشطة، نفس النوع
+ * أو المبنى، سعة قريبة إن عُرفت، وتجهيزات مشتركة ترفع الترتيب.
+ */
+export function similarRooms(
+  target: ApiRoom,
+  rows: readonly ApiRoom[],
+  limit = 3,
+): { room: ApiRoom; sharedEquipment: string[] }[] {
+  const targetEquipment = new Set(parseEquipment(target.equipment).map((e) => e.toLowerCase()));
+  return rows
+    .filter((r) => r.id !== target.id && (r.status ?? "active") === "active")
+    .map((room) => {
+      const sharedEquipment = parseEquipment(room.equipment).filter((e) =>
+        targetEquipment.has(e.toLowerCase()),
+      );
+      let score = sharedEquipment.length * 3;
+      if ((room.room_type ?? "") === (target.room_type ?? "") && target.room_type) score += 2;
+      if (norm(room.building ?? "") === norm(target.building ?? "") && target.building) score += 1;
+      if (typeof room.capacity === "number" && typeof target.capacity === "number") {
+        if (room.capacity >= target.capacity) score += 2;
+        else if (room.capacity >= target.capacity * 0.8) score += 1;
+      }
+      return { room, sharedEquipment, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ room, sharedEquipment }) => ({ room, sharedEquipment }));
+}
+
+/** ساعات إتاحة الأسبوع للعرض: فترات 06–22 (16 ساعة) × 7 أيام. */
+export const WEEK_AVAILABLE_HOURS = 16 * 7;
+export interface RoomOccupancyDetail {
+  room_id: string;
+  /** ساعات محاضرات الأسبوع (من ends_at؛ بلا نهاية صالحة لا تُعدّ). */
+  weekHours: number | null;
+  /** نسبة الإشغال من ساعات إتاحة الأسبوع، مقربة لخانة عشرية. */
+  occupancyPercent: number | null;
+  /** محاضرات مستقبلية غير ملغاة من الآن (ضمن نافذة الجلب). */
+  futureCount: number | null;
+  /** أقرب محاضرة مستقبلية (معرّف ووقت) إن وجدت. */
+  nextLecture: { id: string | null; starts_at: string } | null;
+}
+/**
+ * تفاصيل إشغال لكل قاعة من صفوف lectures نفسها. lectures=null
+ * يعيد nulls صريحة. المحاضرة بلا ends_at صالح بعد بدايتها لا
+ * تضيف ساعات مخترعة.
+ */
+export function buildRoomOccupancyDetails(
+  rooms: readonly { id: string }[],
+  lectures: readonly (ApiLecture & { id?: string | null })[] | null,
+  now: Date,
+  offsetMinutes = YEMEN_OFFSET_MINUTES,
+): RoomOccupancyDetail[] {
+  if (!lectures) {
+    return rooms.map((r) => ({
+      room_id: r.id,
+      weekHours: null,
+      occupancyPercent: null,
+      futureCount: null,
+      nextLecture: null,
+    }));
+  }
+  const w = dayWeekWindow(now, offsetMinutes);
+  return rooms.map((room) => {
+    let weekMs = 0;
+    let futureCount = 0;
+    let next: RoomOccupancyDetail["nextLecture"] = null;
+    for (const lecture of lectures) {
+      if (lecture.room_id !== room.id || isCancelled(lecture.status)) continue;
+      const start = lecture.starts_at ? Date.parse(lecture.starts_at) : NaN;
+      if (!Number.isFinite(start)) continue;
+      if (start >= w.weekStart && start < w.weekEnd) {
+        const end = lecture.ends_at ? Date.parse(lecture.ends_at) : NaN;
+        if (Number.isFinite(end) && end > start) weekMs += end - start;
+      }
+      if (start >= now.getTime()) {
+        futureCount += 1;
+        if (!next || start < Date.parse(next.starts_at)) {
+          next = { id: lecture.id ?? null, starts_at: new Date(start).toISOString() };
+        }
+      }
+    }
+    const weekHours = Math.round((weekMs / 3_600_000) * 10) / 10;
+    return {
+      room_id: room.id,
+      weekHours,
+      occupancyPercent: Math.round((weekHours / WEEK_AVAILABLE_HOURS) * 1000) / 10,
+      futureCount,
+      nextLecture: next,
+    };
+  });
 }
