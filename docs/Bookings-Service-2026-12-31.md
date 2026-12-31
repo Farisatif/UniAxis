@@ -28,6 +28,20 @@
 حجز آخر وصيانة، وإلغاء وتحرير القاعة وحجزها من جهة
 أخرى.
 
-## الإثبات الحي
+## الإثبات الحي (Supabase الفريق، 31 ديسمبر 2026)
 
-يُستكمل بالأرقام على قاعدة الفريق قبل التقديم.
+- قبل الترحيل: `bookings_before=8`، وأعمدة room_bookings:
+  created_by, ends_at, id, lecture_id, room_id,
+  starts_at, status.
+- الترحيل 26 شُغّل حيًا: `new_cols=5` (purpose و
+  requesting_party وcontact_person وcancel_reason و
+  cancelled_by).
+- حجز تجريبي مؤكد «ورشة إثبات حي» لجهة قسم تقنية
+  المعلومات في قاعة نشطة: `test_booking=1`، وحاجب تعارض
+  حجز آخر في نافذة متداخلة `booking_conflict_blockers=1`،
+  وفي نافذة حرة `free_window_blockers=0`، وحاجبا لقاءات
+  الجدول `lecture_blockers=0`.
+- إلغاء بسبب: `status_after_cancel=cancelled` وحاجبا ما
+  بعد الإلغاء `blockers_after_cancel=0`، فالقاعة حرة
+  فورًا.
+- تنظيف كامل: `bookings_after=8` مطابقًا للقبل.
