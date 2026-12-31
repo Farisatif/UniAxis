@@ -43,6 +43,12 @@ export interface ResourceSpec {
   /** اسم المورد بالعربية لرسائل الخطأ. */
   label: string;
   fields: readonly ResourceField[];
+  /**
+   * تسجيل الكتابات الناجحة (إنشاء/تعديل/حذف) في audit_logs أفضل جهد
+   * (resourceAudit.ts) — فشل التدقيق لا يغير نتيجة العملية. غيابه =
+   * لا تدقيق كتابات، كما في الموارد القائمة.
+   */
+  auditWrites?: boolean;
 }
 
 export const RESOURCE_SPECS: readonly ResourceSpec[] = [
@@ -116,6 +122,70 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
     ],
   },
   {
+    // الاختبارات (مهمة Zeref «الاختبارات»): البنية الحية المؤكدة
+    // 2026-12-30 بعد ترحيل supabase/22_exams_details.sql المشغّل حيًا:
+    // id, section_id, title, starts_at, ends_at, status, room_id,
+    // instructor_id, total_score, instructions — لا عمود exam_type؛
+    // نوع الاختبار يُحفظ ضمن title ويُشتق منه في الواجهة.
+    path: "exams",
+    table: "exams",
+    label: "الاختبار",
+    auditWrites: true,
+    fields: [
+      { name: "section_id", type: "string", required: true, label: "الشعبة" },
+      { name: "title", type: "string", required: true, label: "عنوان الاختبار" },
+      { name: "starts_at", type: "string", required: true, label: "وقت البدء" },
+      { name: "ends_at", type: "string", required: true, label: "وقت الانتهاء" },
+      {
+        name: "status",
+        type: "enum",
+        values: ["draft", "scheduled", "completed", "cancelled"],
+        label: "حالة الاختبار",
+      },
+      { name: "room_id", type: "string", label: "القاعة" },
+      { name: "instructor_id", type: "string", label: "الدكتور" },
+      {
+        name: "total_score",
+        type: "number",
+        min: 1,
+        max: 1000,
+        label: "الدرجة الكلية",
+      },
+      { name: "instructions", type: "string", label: "التعليمات" },
+    ],
+  },
+  {
+    // توزيع اختبار على أكثر من قاعة (بنود 3.3/3.4): جدول ربط
+    // exam_room_allocations بترحيل supabase/23_exam_room_allocations.sql
+    // المشغّل حيًا في 2026-12-30؛ section_id مكرر من شعبة الاختبار
+    // لعزل الأقسام ونطاق الأدوار دون ربط إضافي. تجاوز السعة مرفوض
+    // خادميًا بحارس allocationCapacityGuard وقيد CHECK في الترحيل.
+    path: "exam-allocations",
+    table: "exam_room_allocations",
+    label: "توزيع قاعة الاختبار",
+    auditWrites: true,
+    fields: [
+      { name: "exam_id", type: "string", required: true, label: "الاختبار" },
+      { name: "section_id", type: "string", required: true, label: "الشعبة" },
+      { name: "room_id", type: "string", required: true, label: "القاعة" },
+      {
+        name: "allocated_students",
+        type: "number",
+        required: true,
+        min: 1,
+        max: 10000,
+        label: "الطلاب المخصصون للقاعة",
+      },
+      {
+        name: "room_capacity",
+        type: "number",
+        min: 1,
+        max: 10000,
+        label: "سعة القاعة وقت التوزيع",
+      },
+    ],
+  },
+  {
     path: "students",
     table: "students",
     label: "الطالب",
@@ -133,6 +203,57 @@ export const RESOURCE_SPECS: readonly ResourceSpec[] = [
         values: ["active", "suspended", "withdrawn", "graduated"],
         label: "الحالة الأكاديمية",
       },
+    ],
+  },
+  {
+    // القاعات والمعامل — مهمة «القاعات والمعامل» (30 ديسمبر 2026).
+    // الجدول الحي public.rooms: id/department_id/code/name/capacity/
+    // room_type/status؛ room_status: active/inactive/maintenance،
+    // وroom_type نص حر (classroom في البذرة) فلا enum يقيّده.
+    path: "rooms",
+    table: "rooms",
+    label: "القاعة",
+    auditWrites: true,
+    fields: [
+      { name: "department_id", type: "string", required: true, label: "القسم" },
+      { name: "code", type: "string", required: true, label: "رمز القاعة" },
+      { name: "name", type: "string", required: true, label: "اسم القاعة" },
+      {
+        name: "capacity",
+        type: "number",
+        min: 1,
+        max: 10000,
+        label: "السعة",
+      },
+      { name: "room_type", type: "string", label: "نوع القاعة" },
+      {
+        name: "status",
+        type: "enum",
+        values: ["active", "inactive", "maintenance"],
+        label: "حالة القاعة",
+      },
+    ],
+  },
+  {
+    // حجوزات القاعات اليدوية — بنية room_bookings من ملفات supabase:
+    // id/room_id/lecture_id/starts_at/ends_at/status/created_by،
+    // والحالة room_booking_status: pending/confirmed/rejected.
+    path: "room-bookings",
+    table: "room_bookings",
+    label: "حجز القاعة",
+    auditWrites: true,
+    fields: [
+      { name: "room_id", type: "string", required: true, label: "القاعة" },
+      { name: "lecture_id", type: "string", label: "المحاضرة" },
+      { name: "starts_at", type: "string", required: true, label: "وقت البداية" },
+      { name: "ends_at", type: "string", required: true, label: "وقت النهاية" },
+      {
+        name: "status",
+        type: "enum",
+        values: ["pending", "confirmed", "rejected"],
+        label: "حالة الحجز",
+      },
+      { name: "created_by", type: "string", label: "منشئ الحجز" },
     ],
   },
   {
