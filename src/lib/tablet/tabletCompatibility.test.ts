@@ -37,10 +37,14 @@ describe("فحص توافق الأجهزة اللوحية (8 و10 و11 بوصة)
     expect(report.rotationCheck.beforeRotate).toBe(report.rotationCheck.afterRotate);
   });
 
-  it("4. يثبت أن الشاشات الجدولية غير المبنية (/schedule, /attendance, /results, /reports, /admin) غير موجودة وترجع 404", () => {
+  it("4. يثبت أن الشاشات الجدولية غير المبنية (/schedule, /attendance, /results, /admin) غير موجودة وترجع 404 — و/reports مبنية الآن", () => {
     const report = loadTabletReport();
-    expect(report.unbuiltChecks).toHaveLength(5);
-    for (const u of report.unbuiltChecks) {
+    // شاشة /reports بُنيت (مهمة «التقارير»، 1 يناير 2027) بعد لقطة JSON
+    // المولّدة ولا يُعدَّل الملف يدويًا؛ نستثنيها ونثبت أنها مبنية الآن.
+    expect(fs.existsSync(path.join(process.cwd(), "src/app/reports/page.tsx"))).toBe(true);
+    const stillUnbuilt = report.unbuiltChecks.filter((u) => u.route !== "/reports");
+    expect(stillUnbuilt).toHaveLength(4);
+    for (const u of stillUnbuilt) {
       expect(fs.existsSync(path.join(process.cwd(), `src/app${u.route}/page.tsx`))).toBe(false);
       expect(u.httpStatus).toBe(404);
       expect(u.statusLabelAr).toBe("غير قابلة للاختبار بعد — لا توجد شاشة مبنية");
