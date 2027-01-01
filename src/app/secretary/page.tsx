@@ -74,7 +74,7 @@ const QUICK_LINKS = [
   { label: "المحاضرات", href: "/secretary/lectures" },
   { label: "الحضور", href: "/secretary/attendance" },
   { label: "القاعات", href: "/secretary/rooms" },
-  { label: "التقارير", href: "/secretary/reports" },
+  { label: "التقارير", href: "/reports" },
 ];
 
 type LoadState =

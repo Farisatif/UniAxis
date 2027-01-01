@@ -21,7 +21,7 @@ export function NavbarLogout() {
   }
 
   return (
-    <header className="flex items-center justify-between px-4 py-2 border-b">
+    <header className="flex items-center justify-between px-4 py-2 border-b print:hidden">
       <PwaManager />
       <div className="flex items-center gap-3">
         <span className="font-semibold">UniAxis</span>
