@@ -131,6 +131,12 @@ export default function DashboardPage() {
               تكليف الدكاترة
             </a>
             <a
+              href="/requests"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              الطلبات
+            </a>
+            <a
               href="/students"
               className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
             >

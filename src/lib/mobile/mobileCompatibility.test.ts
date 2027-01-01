@@ -22,15 +22,19 @@ describe("قياسات التوافق الفعلية مع الهواتف عبر 
     }
   });
 
-  it("3. يثبت أن المسارات الخمسة غير المبنية غير موجودة في src/app وترجع 404 وتُسجَّل غير قابلة للاختبار بعد — وصفحة /login مبنية الآن", () => {
+  it("3. يثبت أن المسارات الأربعة غير المبنية غير موجودة في src/app وترجع 404 وتُسجَّل غير قابلة للاختبار بعد — وصفحة /login مبنية الآن", () => {
     const r = loadPlaywrightReport();
     // صفحة /login بُنيت في مهمة تسجيل الدخول، لكن ملف JSON لقطة مولّدة قبل بنائها
     // ولا يُعدَّل يدويًا أبدًا؛ تُعاد توليده بتشغيل سكربت التدقيق على Windows.
     // لذلك نستثني /login من قائمة اللقطة هنا ونثبت أنها مبنية الآن، وتبقى
     // القائمة 5 مسارات؛ وبعد التشغيل التالي للتدقيق يصبح الاستثناء بلا أثر.
     expect(fs.existsSync(path.join(process.cwd(), "src/app/login/page.tsx"))).toBe(true);
-    const stillUnbuilt = r.unbuiltRouteChecks.filter((u) => u.route !== "/login");
-    expect(stillUnbuilt).toHaveLength(5);
+    // وصفحة /requests بُنيت في مهمة «الطلبات» (1 يناير 2027) واللقطة قبلها.
+    expect(fs.existsSync(path.join(process.cwd(), "src/app/requests/page.tsx"))).toBe(true);
+    const stillUnbuilt = r.unbuiltRouteChecks.filter(
+      (u) => u.route !== "/login" && u.route !== "/requests",
+    );
+    expect(stillUnbuilt).toHaveLength(4);
     for (const u of stillUnbuilt) {
       expect(fs.existsSync(path.join(process.cwd(), `src/app${u.route}/page.tsx`))).toBe(false);
       expect(u.httpStatus).toBe(404);
