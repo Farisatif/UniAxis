@@ -12,3 +12,30 @@
 html {
   font-family: var(--font-sans);
 }
+
+/* طباعة التقارير — مهمة «التقارير» (1 يناير 2027): ورقة رسمية
+   بلا عناصر تنقل، ترويسة وتذييل التقرير نفسه، وترقيم صفحات. */
+@media print {
+  body {
+    background: #fff;
+  }
+  .report-print {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+  .report-print table {
+    page-break-inside: auto;
+  }
+  .report-print tr {
+    page-break-inside: avoid;
+  }
+}
+
+@page {
+  margin: 16mm 12mm;
+  @bottom-center {
+    content: "UniAxis — صفحة " counter(page) " من " counter(pages);
+    font-size: 10px;
+    color: #64748b;
+  }
+}

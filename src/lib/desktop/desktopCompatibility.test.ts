@@ -66,15 +66,18 @@ describe("فحص توافق متصفحات الكمبيوتر (Chrome و Edge و
     }
   });
 
-  it("4. يثبت أن الشاشات غير المبنية الأربع (/attendance, /results, /requests, /reports) غير موجودة وترجع 404 — وصفحة /login مبنية الآن", () => {
+  it("4. يثبت أن الشاشات غير المبنية الثلاث (/attendance, /results, /requests) غير موجودة وترجع 404 — وصفحتا /login و/reports مبنيتان الآن", () => {
     const report = loadDesktopReport();
-    // صفحة /login بُنيت في مهمة تسجيل الدخول، لكن ملف JSON لقطة مولّدة قبل بنائها
-    // (9 ديسمبر) ولا يُعدَّل يدويًا أبدًا؛ تُعاد توليده بتشغيل `npm run test:desktop`
-    // على Windows. لذلك نستثني /login من قائمة اللقطة هنا ونثبت أنها مبنية الآن،
-    // وتبقى القائمة 4 شاشات؛ وبعد التشغيل التالي للتدقيق يصبح الاستثناء بلا أثر.
+    // صفحتا /login و/reports بُنيتا بعد لقطة JSON المولّدة (9 ديسمبر)
+    // ولا يُعدَّل الملف يدويًا أبدًا؛ تُعاد توليده بتشغيل `npm run test:desktop`
+    // على Windows. لذلك نستثنيهما من قائمة اللقطة هنا ونثبت أنهما مبنيتان الآن،
+    // وتبقى القائمة 3 شاشات؛ وبعد التشغيل التالي للتدقيق يصبح الاستثناء بلا أثر.
     expect(fs.existsSync(path.join(process.cwd(), "src/app/login/page.tsx"))).toBe(true);
-    const stillUnbuilt = report.unbuiltChecks.filter((u) => u.route !== "/login");
-    expect(stillUnbuilt).toHaveLength(4);
+    expect(fs.existsSync(path.join(process.cwd(), "src/app/reports/page.tsx"))).toBe(true);
+    const stillUnbuilt = report.unbuiltChecks.filter(
+      (u) => u.route !== "/login" && u.route !== "/reports",
+    );
+    expect(stillUnbuilt).toHaveLength(3);
     for (const u of stillUnbuilt) {
       expect(fs.existsSync(path.join(process.cwd(), `src/app${u.route}/page.tsx`))).toBe(false);
       expect(u.httpStatus).toBe(404);
