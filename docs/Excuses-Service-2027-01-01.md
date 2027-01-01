@@ -25,6 +25,16 @@
 بعد المهلة ودون مستند، اعتماد ينعكس على النسبة فورًا
 (66.67% إلى 0)، ومنع مراجع من قسم آخر.
 
-## الإثبات الحي
+## الإثبات الحي (Supabase الفريق، 1 يناير 2027)
 
-يُستكمل بالأرقام على قاعدة الفريق قبل التقديم.
+- قبل الترحيل: `excuses_before=13`، وأعمدة
+  absence_excuses: attendance_record_id, id, reason,
+  status, submitted_by.
+- الترحيل 27 شُغّل حيًا: `new_cols=7` (excuse_type و
+  period_start وperiod_end وattachment_ref و
+  review_notes وreviewed_by وreviewed_at).
+- عذر تجريبي مرضي بمرفق medical-report.pdf مربوط بسجل
+  غياب فعلي: `test_excuse=1`، واعتماده بملاحظة
+  «مستند سليم»: `status_after_review=approved`.
+- تنظيف كامل: `excuses_after=13` مطابقًا للقبل، وسجل
+  الغياب الحقيقي لم يتغير.
