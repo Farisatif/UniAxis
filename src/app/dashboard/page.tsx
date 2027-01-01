@@ -110,11 +110,66 @@ export default function DashboardPage() {
         </section>
 
         <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <h2 className="text-lg font-semibold text-white mb-3">أقسام النظام</h2>
+          <nav className="flex flex-wrap gap-3" aria-label="أقسام النظام">
+            <a
+              href="/rooms"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              القاعات والمعامل
+            </a>
+            <a
+              href="/sections"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              الشعب
+            </a>
+            <a
+              href="/doctor-assignments"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              تكليف الدكاترة
+            </a>
+            <a
+              href="/requests"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              الطلبات
+            </a>
+            <a
+              href="/linking"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              ربط الطلاب بالمقررات
+            </a>
+            <a
+              href="/students"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              الطلاب
+            </a>
+            <a
+              href="/reports"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-slate-700"
+            >
+              التقارير
+            </a>
+          </nav>
+        </section>
+
+        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
           <h2 className="text-lg font-semibold text-white mb-3">البيانات الأكاديمية</h2>
           <p className="text-sm text-slate-400">
             الجدول الدراسي والمقررات والحضور تُربط بقاعدة البيانات الحية مع تفعيل RLS في مهمة لوحة
             الطالب (الفصل السادس) — لا تُعرض هنا أرقام تجريبية على أنها حقيقية.
           </p>
+        </section>
+
+        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <h2 className="text-lg font-semibold text-white mb-3">الاختبارات</h2>
+          <a href="/exams" className="text-blue-400 underline">
+            جدولة الاختبارات وكشف تعارضاتها
+          </a>
         </section>
 
         <OfflineOperationsPanel />
