@@ -8,9 +8,15 @@
  *   (تقديم ومراجعة وقائمة مراجعة).
  * - حالة الفصل المغلق تُقرأ حيًا من قاعدة البيانات:
  *   سجل الغياب ← جلسته ← محاضرتها ← شعبتها ← فصلها،
- *   والفصل مغلق متى كان status في academic_terms غير
- *   «active» (القيمة الحية الوحيدة المعروفة؛ القيم الأخرى
- *   غير موثقة في SRS ولا في الكود، فتُعامل كمغلقة تحفظًا).
+ *   والفصل مغلق متى كان status في academic_terms خارج
+ *   «active» و«planned» (حيًا كل الفصول الأربعة
+ *   «planned» وتُسجَّل الغيابات عليها، فـ«planned»
+ *   مفتوح لا مغلق؛ SRS لا يعرّف قيم الحالة أصلًا، وأي
+ *   قيمة أخرى تُعامل كمغلقة تحفظًا إلى أن يحدد المدير).
+ * - معرّفا الطالب فضاءان: attendance_records.student_id
+ *   هو students.id بينما submitted_by هو users.id
+ *   (students.user_id ← users.id)؛ فيُحلّ users.id إلى
+ *   students.id قبل قراءة الغيابات.
  * - المرفق ملف مخزّن في Supabase Storage (حاوية
  *   excuse-attachments) لا اسم ملف فقط، مع تحقق نوع/حجم
  *   ورابط عرض موقّع للمراجع.
@@ -377,10 +383,21 @@ export function createSupabaseExcuseRepository(): ExcuseRepository {
       if (error) throw new Error(error.message);
     },
     async listAbsences(studentId) {
+      // studentId هنا users.id (المقدِّم/المسجَّل)؛ أما
+      // attendance_records.student_id فهو students.id،
+      // فيُحلّ عبر students.user_id (نمط ownedSections).
+      // إن لم يوجد صف طالب يُستخدم المعرّف كما هو.
+      const { data: studentRow } = await db
+        .from("students")
+        .select("id")
+        .eq("user_id", studentId)
+        .maybeSingle();
+      const attendanceStudentId =
+        (studentRow as Row | null)?.id != null ? String((studentRow as Row).id) : studentId;
       const { data, error } = await db
         .from("attendance_records")
         .select("id,student_id,status,recorded_at,session_id")
-        .eq("student_id", studentId);
+        .eq("student_id", attendanceStudentId);
       if (error) throw new Error(error.message);
       const records = (data as Row[]) ?? [];
       // حالة الفصل المغلق حيًا: سجل ← جلسة ← محاضرة ← شعبة ← فصل.
@@ -434,10 +451,13 @@ export function createSupabaseExcuseRepository(): ExcuseRepository {
                 .select("id,status")
                 .in("id", termIds);
               if (termsError) throw new Error(termsError.message);
+              // مغلق = status خارج active/planned؛ «planned»
+              // مفتوح لأن الغيابات الحية مسجلة على فصول
+              // «planned» (كل الفصول الأربعة حيًا).
               const closedByTerm = new Map(
                 ((terms as Row[]) ?? []).map((t) => [
                   String(t.id),
-                  String(t.status ?? "") !== "active",
+                  !["active", "planned"].includes(String(t.status ?? "")),
                 ]),
               );
               for (const [lectureId, sectionId] of sectionByLecture) {
